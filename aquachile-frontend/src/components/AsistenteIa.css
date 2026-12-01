@@ -1,0 +1,88 @@
+/* Asistente de IA: botón flotante y panel de conversación. */
+.asistente-boton {
+  background: #6f42c1;
+  border: none;
+  border-radius: 999px;
+  bottom: 1.25rem;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  color: #ffffff;
+  font-weight: 600;
+  padding: 0.65rem 1.1rem;
+  position: fixed;
+  right: 1.25rem;
+  z-index: 1040;
+}
+
+.asistente-panel {
+  background: #ffffff;
+  border-radius: 12px;
+  bottom: 1.25rem;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  height: min(560px, calc(100vh - 2.5rem));
+  position: fixed;
+  right: 1.25rem;
+  text-align: left;
+  width: min(380px, calc(100vw - 2.5rem));
+  z-index: 1045;
+}
+
+.asistente-cabecera {
+  align-items: center;
+  background: #6f42c1;
+  border-radius: 12px 12px 0 0;
+  color: #ffffff;
+  display: flex;
+  justify-content: space-between;
+  padding: 0.6rem 0.9rem;
+}
+
+.asistente-cabecera button {
+  background: none;
+  border: none;
+  color: #ffffff;
+}
+
+.asistente-mensajes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.5rem;
+  overflow-y: auto;
+  padding: 0.8rem;
+}
+
+.asistente-mensaje {
+  border-radius: 10px;
+  font-size: 0.875rem;
+  max-width: 88%;
+  padding: 0.5rem 0.7rem;
+  white-space: pre-line;
+}
+
+.asistente-mensaje.usuario {
+  align-self: flex-end;
+  background: #e7eff4;
+}
+
+.asistente-mensaje.asistente {
+  align-self: flex-start;
+  background: #f3f0fa;
+}
+
+.asistente-sugerencias button {
+  font-size: 0.8rem;
+  text-align: left;
+}
+
+.asistente-pie {
+  border-top: 1px solid #e9ecef;
+  padding: 0.6rem;
+}
+
+.asistente-nota {
+  color: #6c757d;
+  font-size: 0.7rem;
+  margin: 0.3rem 0 0;
+}

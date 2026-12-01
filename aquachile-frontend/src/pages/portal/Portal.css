@@ -1,0 +1,173 @@
+/* Portal público de empleos. */
+.portal {
+  background: #f4f7f9;
+  min-height: 100vh;
+  text-align: left;
+}
+
+.portal-cabecera {
+  align-items: center;
+  background: #ffffff;
+  border-bottom: 1px solid #d6dde2;
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  padding: 0.7rem 1.5rem;
+}
+
+/* El logo trae mucho margen transparente arriba y abajo: object-fit lo recorta. */
+.portal-cabecera img {
+  display: block;
+  height: 40px;
+  object-fit: cover;
+  width: 190px;
+}
+
+.portal-hero {
+  background: linear-gradient(rgba(27, 47, 75, 0.72), rgba(27, 47, 75, 0.72)), var(--portal-fondo) center / cover;
+  color: #ffffff;
+  padding: 3rem 1.5rem 4.5rem;
+}
+
+.portal-hero h1 {
+  color: #ffffff;
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  margin: 0 0 0.5rem;
+}
+
+.portal-hero p {
+  font-size: 1.05rem;
+  margin: 0;
+  max-width: 40rem;
+  opacity: 0.9;
+}
+
+.portal-buscador {
+  background: #ffffff;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(27, 47, 75, 0.15);
+  margin: -2.5rem auto 1.5rem;
+  max-width: 1100px;
+  padding: 1rem;
+}
+
+.portal-contenido {
+  margin: 0 auto;
+  max-width: 1100px;
+  padding: 0 1rem 3rem;
+}
+
+.oferta-tarjeta {
+  background: #ffffff;
+  border: 1px solid #d6dde2;
+  border-radius: 10px;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  height: 100%;
+  padding: 1.1rem 1.2rem;
+  text-decoration: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.oferta-tarjeta:hover {
+  border-color: #8fb0c4;
+  box-shadow: 0 4px 14px rgba(27, 47, 75, 0.12);
+  color: inherit;
+}
+
+.oferta-tarjeta h2 {
+  color: #1b2f4b;
+  font-size: 1.15rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.oferta-dato {
+  color: #445664;
+  font-size: 0.9rem;
+}
+
+.oferta-dato i {
+  margin-right: 0.35rem;
+}
+
+.oferta-sueldo {
+  color: #1b2f4b;
+  font-weight: 600;
+}
+
+.oferta-familia {
+  align-self: flex-start;
+  background: #e7eff4;
+  border-radius: 999px;
+  color: #1b2f4b;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.15rem 0.6rem;
+}
+
+.oferta-pie {
+  align-items: center;
+  border-top: 1px solid #eef1f3;
+  display: flex;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 0.6rem;
+}
+
+.oferta-detalle {
+  background: #ffffff;
+  border: 1px solid #d6dde2;
+  border-radius: 10px;
+  padding: 1.5rem;
+}
+
+.oferta-detalle h2 {
+  color: #1b2f4b;
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin: 1.4rem 0 0.5rem;
+}
+
+.oferta-detalle ul {
+  margin-bottom: 0;
+  padding-left: 1.2rem;
+}
+
+.oferta-resumen {
+  background: #ffffff;
+  border: 1px solid #d6dde2;
+  border-radius: 10px;
+  padding: 1.25rem;
+  position: sticky;
+  top: 1rem;
+}
+
+.oferta-resumen dt {
+  color: #6c757d;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.oferta-resumen dd {
+  color: #1b2f4b;
+  font-weight: 600;
+  margin-bottom: 0.7rem;
+}
+
+.btn-postular {
+  background: #445664;
+  color: #ffffff;
+  font-weight: 600;
+  padding: 0.7rem 1rem;
+}
+
+.btn-postular:hover,
+.btn-postular:focus {
+  background: #1b2f4b;
+  color: #ffffff;
+}

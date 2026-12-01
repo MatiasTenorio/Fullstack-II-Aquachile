@@ -1,0 +1,208 @@
+.detalle-titulo {
+  color: #1b2f4b;
+  font-size: 1.6rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.detalle-subtitulo {
+  color: #445664;
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 1rem;
+}
+
+.panel {
+  background: #ffffff;
+  border: 1px solid #445664;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 2.5rem);
+  min-height: 420px;
+}
+
+.panel-encabezado {
+  background: #8fb0c4;
+  border-bottom: 1px solid #445664;
+  position: relative;
+  padding: 0.3rem 0.5rem;
+  text-align: center;
+}
+
+.panel-encabezado h2 {
+  color: #1b2f4b;
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.btn-volver {
+  background: #445664;
+  border: none;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  left: 4px;
+  padding: 0.2rem 0.6rem;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.panel-cuerpo {
+  flex: 1;
+  padding: 1rem;
+  overflow: auto;
+  text-align: left;
+}
+
+.panel-visor {
+  padding: 0;
+}
+
+.candidato {
+  align-items: center;
+  display: flex;
+  gap: 0.8rem;
+  margin-bottom: 1rem;
+}
+
+.avatar {
+  align-items: center;
+  background: #0f1f33;
+  border-radius: 50%;
+  color: #ffffff;
+  display: flex;
+  font-weight: 700;
+  height: 52px;
+  justify-content: center;
+  width: 52px;
+}
+
+.candidato-email {
+  color: #445664;
+  font-size: 0.8rem;
+}
+
+.datos-solicitud {
+  font-size: 0.95rem;
+  margin: 0;
+  padding-left: 4.5rem;
+  text-align: left;
+}
+
+.datos-solicitud li {
+  margin-bottom: 1rem;
+}
+
+.panel-acciones {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.8rem 1rem;
+}
+
+.badge-estado {
+  border: 1px solid #000000;
+  border-radius: 3px;
+  font-size: 0.8rem;
+  min-width: 90px;
+  padding: 0.35rem 0.6rem;
+  text-align: center;
+}
+
+.estado-pendiente { background: #ff5c5c; }
+.estado-proceso { background: #ffd24d; }
+.estado-completo { background: #5cc47a; }
+
+.btn-accion {
+  border: none;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.7rem 1.1rem;
+  text-decoration: none;
+}
+
+.btn-accion:hover { color: #ffffff; opacity: 0.9; }
+.btn-actualizar { background: #1b2f4b; }
+.btn-descargar { background: #1b2f4b; }
+
+.cv-visor {
+  border: 0;
+  height: 100%;
+  width: 100%;
+}
+
+.cv-visor-docx {
+  background: #e9ecef;
+  overflow: auto;
+}
+.aviso-informe {
+  color: #664d03;
+  font-size: 0.85rem;
+  margin: 0 1rem;
+  text-align: left;
+}
+
+.aviso-repetido {
+  color: #664d03;
+}
+
+/* Secciones del detalle: entrevista, formularios de acción e historial */
+.seccion {
+  border-top: 1px solid #d6dde2;
+  margin-top: 1rem;
+  padding-top: 0.8rem;
+}
+
+.entrevista-tarjeta {
+  background: #f4f7f9;
+  border: 1px solid #d6dde2;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  padding: 0.7rem 0.9rem;
+}
+
+.entrevista-tarjeta .entrevista-fecha {
+  color: #1b2f4b;
+  font-weight: 700;
+}
+
+.aviso-estado {
+  border-radius: 6px;
+  font-size: 0.9rem;
+  margin-top: 1rem;
+  padding: 0.6rem 0.9rem;
+}
+
+.historial-lista {
+  border-left: 2px solid #8fb0c4;
+  font-size: 0.85rem;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 0.9rem;
+}
+
+.historial-lista li {
+  margin-bottom: 0.8rem;
+  position: relative;
+}
+
+.historial-lista li::before {
+  background: #445664;
+  border-radius: 50%;
+  content: '';
+  height: 8px;
+  left: calc(-0.9rem - 5px);
+  position: absolute;
+  top: 0.35rem;
+  width: 8px;
+}
+
+.historial-fecha {
+  color: #445664;
+  font-size: 0.78rem;
+}

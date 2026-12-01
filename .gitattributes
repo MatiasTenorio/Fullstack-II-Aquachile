@@ -1,0 +1,10 @@
+# Saltos de linea: en el repositorio siempre LF; cada computador los convierte al sacar los archivos.
+* text=auto
+# Estos archivos se ejecutan en Linux (Docker, GitHub Actions, Render): siempre LF, tambien en Windows
+Dockerfile text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+mvnw text eol=lf
+*.sh text eol=lf
+# Scripts de Windows
+*.cmd text eol=crlf

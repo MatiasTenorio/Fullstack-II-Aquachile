@@ -1,122 +1,91 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import ProtectedRoute from './components/ProtectedRoute';
+import MainLayout from './layouts/MainLayout';
+import FormularioSolicitud from './pages/FormularioSolicitud';
+import HistorialSolicitudes from './pages/HistorialSolicitudes';
+import DetalleSolicitud from './pages/DetalleSolicitud';
+import Candidatos from './pages/Candidatos';
+import Usuarios from './pages/Usuarios';
+import HistorialAcciones from './pages/HistorialAcciones';
+import Dashboard from './pages/Dashboard';
+import Calendario from './pages/Calendario';
+import Login from './pages/Login';
+import RestablecerPassword from './pages/RestablecerPassword';
+import PortalLayout from './pages/portal/PortalLayout';
+import PortalOfertas from './pages/portal/PortalOfertas';
+import DetalleOferta from './pages/portal/DetalleOferta';
+import PostularOferta from './pages/portal/PostularOferta';
+import OfertasAdmin from './pages/ofertas/OfertasAdmin';
+import OfertaForm from './pages/ofertas/OfertaForm';
+import Postulaciones from './pages/postulaciones/Postulaciones';
+import DetallePostulacion from './pages/postulaciones/DetallePostulacion';
+import { ROLES, rutaInicio } from './data/catalogos';
 
-function App() {
-  const [count, setCount] = useState(0)
-
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+// Página de entrada: con sesión, el dashboard; sin sesión, el portal público de empleos.
+function Inicio() {
+  const { usuarioActual } = useAuth();
+  return <Navigate to={usuarioActual ? rutaInicio(usuarioActual.rol) : '/empleos'} replace />;
 }
 
-export default App
+function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Inicio />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/restablecer-password" element={<RestablecerPassword />} />
+
+          {/* Portal público de empleos: no requiere sesión */}
+          <Route element={<PortalLayout />}>
+            <Route path="/empleos" element={<PortalOfertas />} />
+            <Route path="/empleos/:id" element={<DetalleOferta />} />
+            <Route path="/empleos/:id/postular" element={<PostularOferta />} />
+          </Route>
+
+          {/* Todo lo demás exige sesión; cada grupo indica qué roles pueden entrar */}
+          <Route
+            element={
+              <ProtectedRoute>
+                <MainLayout />
+              </ProtectedRoute>
+            }
+          >
+            {/* El dashboard es la página de inicio de los tres roles */}
+            <Route path="/dashboard" element={<Dashboard />} />
+
+            <Route element={<ProtectedRoute roles={[ROLES.ANALISTA, ROLES.EVALUADOR]} />}>
+              <Route path="/calendario" element={<Calendario />} />
+              <Route path="/solicitudes" element={<HistorialSolicitudes />} />
+              <Route path="/solicitudes/:id" element={<DetalleSolicitud />} />
+            </Route>
+
+            <Route element={<ProtectedRoute roles={[ROLES.ANALISTA]} />}>
+              <Route path="/solicitudes/nueva" element={<FormularioSolicitud />} />
+              <Route path="/candidatos" element={<Candidatos />} />
+              <Route path="/postulaciones" element={<Postulaciones />} />
+              <Route path="/postulaciones/:id" element={<DetallePostulacion />} />
+            </Route>
+
+            <Route element={<ProtectedRoute roles={[ROLES.ANALISTA, ROLES.ADMIN]} />}>
+              <Route path="/ofertas" element={<OfertasAdmin />} />
+              <Route path="/ofertas/nueva" element={<OfertaForm />} />
+              <Route path="/ofertas/:id/editar" element={<OfertaForm />} />
+            </Route>
+
+            <Route element={<ProtectedRoute roles={[ROLES.ADMIN]} />}>
+              <Route path="/usuarios" element={<Usuarios />} />
+              <Route path="/acciones" element={<HistorialAcciones />} />
+              <Route path="/acciones/:usuarioId" element={<HistorialAcciones />} />
+            </Route>
+          </Route>
+
+          <Route path="*" element={<Inicio />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
+
+export default App;
