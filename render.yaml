@@ -1,0 +1,74 @@
+# Despliegue en Render (Blueprint): backend Spring Boot en Docker + frontend React como sitio estatico.
+# La base de datos es PostgreSQL en Neon (gratis y sin vencimiento); su direccion va en DB_URL.
+# Instrucciones paso a paso: doc/despliegue.md
+#
+# Las variables con "sync: false" son secretos: Render las pide al crear el Blueprint y no se guardan en git.
+# Si Render asigna otra direccion (cuando el nombre ya esta ocupado), corrige las URL marcadas con <-- URL.
+
+services:
+  - type: web
+    name: aquachile-duoc-api
+    runtime: docker
+    plan: free
+    region: virginia            # cerca de Neon en AWS us-east-1 (N. Virginia)
+    rootDir: aquachile-backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    envVars:
+      # Base de datos (Neon)
+      - key: DB_URL
+        sync: false             # jdbc:postgresql://ep-xxxx.us-east-1.aws.neon.tech/neondb?sslmode=require
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      # Seguridad
+      - key: JWT_SECRET
+        generateValue: true     # Render genera un secreto aleatorio
+      - key: CORS_ORIGINS
+        value: https://aquachile-duoc-web.onrender.com          # <-- URL del frontend
+      - key: FRONTEND_URL
+        value: https://aquachile-duoc-web.onrender.com          # <-- URL del frontend
+      # Archivos (CV e informes) en Google Drive: el disco de Render se borra en cada reinicio
+      - key: DRIVE_ENABLED
+        value: "true"
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REFRESH_TOKEN
+        sync: false
+      # Google Calendar de cada evaluador
+      - key: GOOGLE_CALENDAR_ENABLED
+        value: "true"
+      - key: GOOGLE_CALENDAR_REDIRECT_URI
+        value: https://aquachile-duoc-api.onrender.com/google/calendar/callback   # <-- URL del backend
+      # Correo por la API de Brevo (Render bloquea SMTP en el plan gratuito)
+      - key: MAIL_ENABLED
+        value: "true"
+      - key: MAIL_PROVEEDOR
+        value: brevo
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false             # correo remitente verificado en Brevo
+      # Inteligencia artificial (Groq)
+      - key: GROQ_API_KEY
+        sync: false
+
+  - type: web
+    name: aquachile-duoc-web
+    runtime: static
+    rootDir: aquachile-frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        value: https://aquachile-duoc-api.onrender.com          # <-- URL del backend
+      - key: NODE_VERSION
+        value: "22"             # Vite 8 necesita Node 20.19 o superior
+    # La aplicacion maneja sus propias rutas (/empleos, /solicitudes/12...): todas sirven index.html
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

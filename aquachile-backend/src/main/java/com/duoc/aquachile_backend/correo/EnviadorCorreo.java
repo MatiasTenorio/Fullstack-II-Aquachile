@@ -1,8 +1,10 @@
 package com.duoc.aquachile_backend.correo;
 
 /**
- * Envio de correos. Hay dos implementaciones y se elige con app.mail.enabled:
- * CorreoSmtp (true) envia por SMTP; CorreoConsola (false, por defecto) solo lo escribe en el log.
+ * Envio de correos. Se elige con app.mail.enabled y app.mail.proveedor:
+ * - CorreoConsola (enabled=false, por defecto): solo lo escribe en el log.
+ * - CorreoSmtp (enabled=true, proveedor=smtp): Gmail u otro servidor SMTP. Uso local.
+ * - CorreoBrevo (enabled=true, proveedor=brevo): API HTTP de Brevo. Uso en Render, que bloquea SMTP en su plan gratuito.
  */
 public interface EnviadorCorreo {
 

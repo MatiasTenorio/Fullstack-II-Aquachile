@@ -1,5 +1,7 @@
 package com.duoc.aquachile_backend.solicitud;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.duoc.aquachile_backend.auth.Permisos;
 import com.duoc.aquachile_backend.auth.UsuarioActual;
 import com.duoc.aquachile_backend.candidatos.dto.CambiarEstadoRequest;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+@Tag(name = "Solicitudes", description = "Solicitudes de evaluación psicolaboral y sus cambios de estado")
 @RestController
 @RequestMapping("/solicitudes")
 @RequiredArgsConstructor
@@ -32,6 +35,7 @@ public class SolicitudController {
     private final SolicitudRegistroService registroService;
 
     /** El analista crea la solicitud de un candidato ya registrado, le asigna evaluador y adjunta el CV. */
+    @Operation(summary = "Crear una solicitud de evaluación con su CV y evaluador (analista)")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize(Permisos.SOLO_ANALISTA)
@@ -42,11 +46,14 @@ public class SolicitudController {
     }
 
     /** El analista ve todas las solicitudes; el evaluador solo las que tiene asignadas. */
+    @Operation(summary = "Listar solicitudes con filtros (el evaluador solo ve las suyas)")
     @GetMapping
     @PreAuthorize(Permisos.ANALISTA_O_EVALUADOR)
     public List<SolicitudResumenResponse> listar(SolicitudFiltro filtro, @AuthenticationPrincipal Jwt jwt) {
         return solicitudService.listar(filtro, UsuarioActual.from(jwt));
     }
+
+    @Operation(summary = "Ver el detalle de una solicitud con entrevistas e historial")
 
     @GetMapping("/{id}")
     @PreAuthorize(Permisos.ANALISTA_O_EVALUADOR)
@@ -55,6 +62,7 @@ public class SolicitudController {
     }
 
     /** El analista asigna o cambia el evaluador responsable. */
+    @Operation(summary = "Cambiar el evaluador responsable u otros datos (analista)")
     @PatchMapping("/{id}")
     @PreAuthorize(Permisos.SOLO_ANALISTA)
     public SolicitudResponse actualizar(@PathVariable Long id,
@@ -67,6 +75,7 @@ public class SolicitudController {
      * Solo el evaluador responsable cambia el estado: pausar, reanudar, cancelar o finalizar.
      * Para pasar a En Proceso se agenda la entrevista (ver EntrevistaController).
      */
+    @Operation(summary = "Pausar, reanudar, cancelar o finalizar una solicitud (evaluador)")
     @PatchMapping("/{id}/estado")
     @PreAuthorize(Permisos.SOLO_EVALUADOR)
     public SolicitudResponse cambiarEstado(@PathVariable Long id,

@@ -32,7 +32,12 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/actuator/health", "/error").permitAll()
+                // Documentacion Swagger: solo describe la API; cada endpoint sigue pidiendo su token
+                .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
+                // Portal publico de empleos: ver ofertas publicadas y postular sin iniciar sesion
+                .requestMatchers(HttpMethod.GET, "/public/ofertas", "/public/ofertas/*").permitAll()
+                .requestMatchers(HttpMethod.POST, "/public/ofertas/*/postulaciones").permitAll()
                 // Regreso desde Google despues de autorizar el calendario (redireccion del navegador, sin token)
                 .requestMatchers(HttpMethod.GET, "/google/calendar/callback").permitAll()
                 // Definir o restablecer la contrasena con codigo OTP: quien lo necesita aun no tiene sesion

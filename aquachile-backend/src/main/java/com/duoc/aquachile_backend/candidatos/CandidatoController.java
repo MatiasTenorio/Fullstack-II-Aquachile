@@ -1,5 +1,7 @@
 package com.duoc.aquachile_backend.candidatos;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.duoc.aquachile_backend.auth.Permisos;
 import com.duoc.aquachile_backend.auth.UsuarioActual;
 import jakarta.validation.Valid;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+@Tag(name = "Candidatos", description = "Registro de candidatos (analista)")
 @RestController
 @RequestMapping("/candidatos")
 @RequiredArgsConstructor
@@ -28,15 +31,21 @@ public class CandidatoController {
 
     private final CandidatoService candidatoService;
 
+    @Operation(summary = "Listar candidatos")
+
     @GetMapping
     public List<CandidatoResponse> listar(@RequestParam(required = false) String nombre) {
         return candidatoService.listar(nombre);
     }
 
+    @Operation(summary = "Ver un candidato")
+
     @GetMapping("/{id}")
     public CandidatoResponse obtener(@PathVariable Long id) {
         return candidatoService.obtener(id);
     }
+
+    @Operation(summary = "Registrar un candidato")
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -44,11 +53,15 @@ public class CandidatoController {
         return candidatoService.crear(request, UsuarioActual.from(jwt));
     }
 
+    @Operation(summary = "Editar un candidato")
+
     @PutMapping("/{id}")
     public CandidatoResponse actualizar(@PathVariable Long id, @Valid @RequestBody CandidatoRequest request,
                                         @AuthenticationPrincipal Jwt jwt) {
         return candidatoService.actualizar(id, request, UsuarioActual.from(jwt));
     }
+
+    @Operation(summary = "Eliminar un candidato sin solicitudes ni postulaciones")
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

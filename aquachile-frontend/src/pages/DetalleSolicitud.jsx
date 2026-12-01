@@ -12,6 +12,7 @@ import {
 } from "../data/catalogos";
 import { formatearFecha, formatearFechaHora, formatearHora } from "../utils/fechas";
 import CvPreview from "../components/CvPreview";
+import AnalisisIa from "../components/AnalisisIa";
 import EntrevistaForm from "../components/EntrevistaForm";
 import MotivoForm from "../components/MotivoForm";
 import HistorialEstados from "../components/HistorialEstados";
@@ -466,6 +467,13 @@ export default function DetalleSolicitud() {
                   onConfirmar={(motivo) => cambiarEstado("CANCELADO", motivo, "Solicitud cancelada.")}
                   onCancelar={() => setAccion(null)}
                 />
+              )}
+
+              {cvDisponible && (
+                <div className="seccion">
+                  <h3 className="seccion-titulo">Análisis del CV con IA</h3>
+                  <AnalisisIa rutaBase={`/solicitudes/${id}`} cv={cv} />
+                </div>
               )}
 
               <div className="seccion">

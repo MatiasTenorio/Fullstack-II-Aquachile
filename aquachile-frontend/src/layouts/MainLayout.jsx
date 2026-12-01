@@ -2,6 +2,7 @@ import { Outlet, Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ETIQUETA_ROL, ROLES, rutaInicio } from '../data/catalogos';
 import logoBlanco from '../assets/aquachile-white-logo.png';
+import AsistenteIa from '../components/AsistenteIa';
 import './MainLayout.css';
 
 // Enlaces de la barra lateral que ve cada rol. "exacto" evita que /solicitudes quede
@@ -13,6 +14,8 @@ const MENU = {
     { to: '/solicitudes', texto: 'Solicitudes', icono: 'bi-card-list', exacto: true },
     { to: '/solicitudes/nueva', texto: 'Nueva solicitud', icono: 'bi-plus-circle' },
     { to: '/candidatos', texto: 'Candidatos', icono: 'bi-people' },
+    { to: '/postulaciones', texto: 'Postulaciones', icono: 'bi-inbox' },
+    { to: '/ofertas', texto: 'Ofertas laborales', icono: 'bi-briefcase' },
     { to: '/calendario', texto: 'Calendario', icono: 'bi-calendar3' },
   ],
   [ROLES.EVALUADOR]: [
@@ -23,6 +26,7 @@ const MENU = {
   [ROLES.ADMIN]: [
     INICIO,
     { to: '/usuarios', texto: 'Usuarios', icono: 'bi-person-gear' },
+    { to: '/ofertas', texto: 'Ofertas laborales', icono: 'bi-briefcase' },
     { to: '/acciones', texto: 'Historial de acciones', icono: 'bi-clock-history' },
   ],
 };
@@ -71,6 +75,7 @@ function MainLayout() {
 
       <main className="app-contenido">
         <Outlet />
+        <AsistenteIa />
       </main>
     </div>
   );

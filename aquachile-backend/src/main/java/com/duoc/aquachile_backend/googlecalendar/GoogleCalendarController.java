@@ -1,5 +1,8 @@
 package com.duoc.aquachile_backend.googlecalendar;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.duoc.aquachile_backend.auth.Permisos;
 import com.duoc.aquachile_backend.auth.UsuarioActual;
 import java.net.URI;
@@ -17,12 +20,15 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+@Tag(name = "Google Calendar", description = "Conectar la cuenta de Google del evaluador")
 @RestController
 @RequestMapping("/google/calendar")
 @RequiredArgsConstructor
 public class GoogleCalendarController {
 
     private final GoogleCalendarService calendarService;
+
+    @Operation(summary = "Ver si la cuenta de Google del evaluador está conectada")
 
     @GetMapping("/estado")
     @PreAuthorize(Permisos.SOLO_EVALUADOR)
@@ -31,6 +37,7 @@ public class GoogleCalendarController {
     }
 
     /** Devuelve la direccion de Google a la que el navegador debe ir para autorizar. */
+    @Operation(summary = "Obtener la dirección para autorizar Google Calendar")
     @PostMapping("/autorizacion")
     @PreAuthorize(Permisos.SOLO_EVALUADOR)
     public Map<String, String> autorizacion(@AuthenticationPrincipal Jwt jwt) {
@@ -42,6 +49,8 @@ public class GoogleCalendarController {
      * (es una redireccion), por eso es publico: el usuario se identifica con el parametro "state".
      * Siempre termina redirigiendo al calendario del frontend.
      */
+    @SecurityRequirements // publico: Google redirige aqui sin token
+    @Operation(summary = "Regreso desde Google después de autorizar (lo usa Google, no el frontend)")
     @GetMapping("/callback")
     public ResponseEntity<Void> callback(@RequestParam(required = false) String code,
                                          @RequestParam(required = false) String state,
@@ -49,6 +58,8 @@ public class GoogleCalendarController {
         String destino = calendarService.completarConexion(code, state, error);
         return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(destino)).build();
     }
+
+    @Operation(summary = "Desconectar la cuenta de Google")
 
     @DeleteMapping("/conexion")
     @PreAuthorize(Permisos.SOLO_EVALUADOR)

@@ -5,6 +5,10 @@ import com.duoc.aquachile_backend.auth.UsuarioActual;
 import com.duoc.aquachile_backend.auth.UsuarioRepository;
 import com.duoc.aquachile_backend.candidatos.dto.DashboardResponse;
 import com.duoc.aquachile_backend.entrevista.EntrevistaService;
+import com.duoc.aquachile_backend.ofertas.EstadoOferta;
+import com.duoc.aquachile_backend.ofertas.OfertaRepository;
+import com.duoc.aquachile_backend.postulaciones.EstadoPostulacion;
+import com.duoc.aquachile_backend.postulaciones.PostulacionRepository;
 import com.duoc.aquachile_backend.solicitud.EstadoSolicitud;
 import com.duoc.aquachile_backend.solicitud.SolicitudRepository;
 import java.util.EnumMap;
@@ -24,6 +28,8 @@ public class DashboardService {
     private final SolicitudRepository solicitudRepository;
     private final UsuarioRepository usuarioRepository;
     private final EntrevistaService entrevistaService;
+    private final OfertaRepository ofertaRepository;
+    private final PostulacionRepository postulacionRepository;
 
     @Transactional(readOnly = true)
     public DashboardResponse indicadores(UsuarioActual actual) {
@@ -36,7 +42,9 @@ public class DashboardService {
                     null,
                     entrevistaService.proximas(actual, MAX_PROXIMAS_ENTREVISTAS),
                     null,
-                    null);
+                    null,
+                    ofertaRepository.countByEstado(EstadoOferta.PUBLICADA),
+                    postulacionRepository.countByEstado(EstadoPostulacion.RECIBIDA));
             case PROFESIONAL_EVALUADOR -> new DashboardResponse(
                     porEstado(solicitudRepository.contarPorEstadoDeEvaluador(actual.id())),
                     null,
@@ -45,11 +53,15 @@ public class DashboardService {
                             actual.id(), EstadoSolicitud.EN_PROCESO),
                     entrevistaService.proximas(actual, MAX_PROXIMAS_ENTREVISTAS),
                     null,
+                    null,
+                    null,
                     null);
             case ADMINISTRADOR -> new DashboardResponse(
                     null, null, null, null, null,
                     usuariosPorRol(),
-                    usuarioRepository.countByActivoFalse());
+                    usuarioRepository.countByActivoFalse(),
+                    ofertaRepository.countByEstado(EstadoOferta.PUBLICADA),
+                    null);
         };
     }
 

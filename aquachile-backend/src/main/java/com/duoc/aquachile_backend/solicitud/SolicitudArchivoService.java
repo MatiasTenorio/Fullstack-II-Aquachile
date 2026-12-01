@@ -29,10 +29,14 @@ public class SolicitudArchivoService {
     /** Sube el CV a la carpeta del candidato; si ya habia uno, lo reemplaza. */
     @Transactional
     public SolicitudResponse subirCv(Long solicitudId, MultipartFile archivo) {
-        Solicitud solicitud = solicitudService.buscarEntidad(solicitudId);
         String extension = ArchivoUtil.validar(archivo, FORMATOS_CV);
-        byte[] contenido = ArchivoUtil.leer(archivo, extension);
+        return guardarCv(solicitudId, ArchivoUtil.leer(archivo, extension), extension);
+    }
 
+    /** Guarda un CV ya validado (lo usa tambien la creacion de solicitudes desde una postulacion). */
+    @Transactional
+    public SolicitudResponse guardarCv(Long solicitudId, byte[] contenido, String extension) {
+        Solicitud solicitud = solicitudService.buscarEntidad(solicitudId);
         String carpetaId = carpetaCandidatoService.asegurar(solicitud.getCandidato());
         String nombre = "CV-solicitud-" + solicitud.getId() + "." + extension;
         String anterior = solicitud.getCvDriveFileId();

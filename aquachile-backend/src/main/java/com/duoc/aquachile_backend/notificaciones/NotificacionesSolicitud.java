@@ -64,6 +64,22 @@ public class NotificacionesSolicitud {
         avisarEvaluador(evento.datos(), "Te la asignó: " + evento.reasignadaPor());
     }
 
+    /** Confirma al postulante que su postulacion llego (no le promete nada sobre el resultado). */
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void postulacionRecibida(PostulacionRecibidaEvento evento) {
+        enviar(evento.correo(), "Recibimos tu postulación - AquaChile", """
+                Hola %s:
+
+                Recibimos tu postulación N° %d al cargo de %s.
+
+                El equipo de Reclutamiento y Selección revisará tus antecedentes. Si tu perfil avanza en el
+                proceso, te contactaremos a este correo o al teléfono que indicaste.
+
+                Este es un aviso automático; por favor no respondas este correo.
+                """.formatted(evento.nombre(), evento.postulacionId(), evento.cargo()));
+    }
+
     private void avisarEvaluador(DatosSolicitudCorreo d, String origen) {
         enviar(d.evaluadorEmail(), "Se te asignó la solicitud #" + d.solicitudId() + " - AquaChile", """
                 Hola %s:

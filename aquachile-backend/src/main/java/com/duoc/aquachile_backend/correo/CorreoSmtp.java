@@ -1,17 +1,17 @@
 package com.duoc.aquachile_backend.correo;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
 /**
- * Envio real por SMTP (app.mail.enabled=true). Los datos del servidor y de la cuenta
+ * Envio real por SMTP (app.mail.enabled=true y app.mail.proveedor=smtp, el valor por defecto). Los datos del servidor y de la cuenta
  * son las propiedades spring.mail.* de application.properties (Gmail por defecto).
  */
 @Component
-@ConditionalOnProperty(name = "app.mail.enabled", havingValue = "true")
+@ConditionalOnExpression("${app.mail.enabled:false} and '${app.mail.proveedor:smtp}' == 'smtp'")
 public class CorreoSmtp implements EnviadorCorreo {
 
     private final JavaMailSender mailSender;

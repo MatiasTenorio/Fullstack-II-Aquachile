@@ -1,5 +1,7 @@
 package com.duoc.aquachile_backend.auth.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.duoc.aquachile_backend.auditoria.HistorialAccionesResponse;
 import com.duoc.aquachile_backend.auditoria.HistorialAccionesService;
 import com.duoc.aquachile_backend.auditoria.TipoAccion;
@@ -30,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+@Tag(name = "Usuarios", description = "Administración de cuentas y roles (administrador)")
 @RestController
 @RequestMapping("/usuarios")
 @RequiredArgsConstructor
@@ -39,6 +42,8 @@ public class UsuarioController {
     private final PasswordService passwordService;
     private final HistorialAccionesService historialAccionesService;
 
+    @Operation(summary = "Listar cuentas de usuario (administrador)")
+
     @GetMapping
     @PreAuthorize(Permisos.SOLO_ADMIN)
     public List<UsuarioAdminResponse> listar() {
@@ -46,11 +51,14 @@ public class UsuarioController {
     }
 
     /** Lo usa el analista para elegir al responsable de una solicitud. */
+    @Operation(summary = "Listar evaluadores activos para asignar solicitudes")
     @GetMapping("/evaluadores")
     @PreAuthorize(Permisos.SOLO_ANALISTA)
     public List<UsuarioResponse> evaluadores() {
         return usuarioService.evaluadores();
     }
+
+    @Operation(summary = "Crear una cuenta (administrador)")
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -64,6 +72,7 @@ public class UsuarioController {
      * Historial de acciones de un usuario, de la mas reciente a la mas antigua, de a 30 por pagina.
      * categoria es opcional (CUENTA, ADMINISTRACION, CANDIDATOS, SOLICITUDES, ENTREVISTAS, PAUSAS_Y_CANCELACIONES).
      */
+    @Operation(summary = "Historial de acciones de un usuario (administrador)")
     @GetMapping("/{id}/acciones")
     @PreAuthorize(Permisos.SOLO_ADMIN)
     public HistorialAccionesResponse acciones(@PathVariable Long id,
@@ -71,6 +80,8 @@ public class UsuarioController {
                                               @RequestParam(defaultValue = "0") int pagina) {
         return historialAccionesService.historial(id, categoria, pagina);
     }
+
+    @Operation(summary = "Cambiar rol, nombre o estado activo de una cuenta (administrador)")
 
     @PatchMapping("/{id}")
     @PreAuthorize(Permisos.SOLO_ADMIN)
@@ -81,6 +92,7 @@ public class UsuarioController {
     }
 
     /** Paso 1 del cambio de contrasena por el administrador: envia un codigo al correo del administrador. */
+    @Operation(summary = "Enviar código para cambiar la contraseña de una cuenta (administrador)")
     @PostMapping("/{id}/password/codigo")
     @PreAuthorize(Permisos.SOLO_ADMIN)
     public MensajeResponse solicitarCodigoPassword(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
@@ -88,6 +100,7 @@ public class UsuarioController {
     }
 
     /** Paso 2: con ese codigo, define la nueva contrasena de la cuenta (que no puede ser de administrador). */
+    @Operation(summary = "Cambiar la contraseña de una cuenta con el código (administrador)")
     @PostMapping("/{id}/password")
     @PreAuthorize(Permisos.SOLO_ADMIN)
     public MensajeResponse cambiarPassword(@PathVariable Long id,

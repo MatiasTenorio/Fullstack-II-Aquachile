@@ -56,9 +56,31 @@ export const CATEGORIAS_ACCION = {
   CUENTA: { etiqueta: 'Cuenta', bg: '#e2e3e5', text: '#41464b' },
   ADMINISTRACION: { etiqueta: 'Administración', bg: '#e0cffc', text: '#3d0a91' },
   CANDIDATOS: { etiqueta: 'Candidatos', bg: '#cfe2ff', text: '#084298' },
+  OFERTAS: { etiqueta: 'Ofertas y postulaciones', bg: '#d2f4ea', text: '#0d503c' },
+  ASISTENTE_IA: { etiqueta: 'Asistente IA', bg: '#e2d9f3', text: '#432874' },
   SOLICITUDES: { etiqueta: 'Solicitudes', bg: '#d1e7dd', text: '#0f5132' },
   ENTREVISTAS: { etiqueta: 'Entrevistas', bg: '#fff3cd', text: '#664d03' },
   PAUSAS_Y_CANCELACIONES: { etiqueta: 'Pausas y cancelaciones', bg: '#f8d7da', text: '#842029' },
+};
+
+// Ofertas laborales y postulaciones. Clave = valor que envía el backend.
+export const MODALIDADES_OFERTA = { PRESENCIAL: 'Presencial', HIBRIDA: 'Híbrida', REMOTA: 'Remota' };
+export const ESTADOS_OFERTA_UI = {
+  BORRADOR: { etiqueta: 'Borrador', bg: '#e9ecef', text: '#495057' },
+  PUBLICADA: { etiqueta: 'Publicada', bg: '#d1e7dd', text: '#0f5132' },
+  DESPUBLICADA: { etiqueta: 'Retirada', bg: '#f8d7da', text: '#842029' },
+};
+export const ESTADOS_POSTULACION_UI = {
+  RECIBIDA: { etiqueta: 'Recibida', bg: '#cfe2ff', text: '#084298' },
+  EN_EVALUACION: { etiqueta: 'En evaluación', bg: '#fff3cd', text: '#664d03' },
+  DESCARTADA: { etiqueta: 'Descartada', bg: '#e9ecef', text: '#495057' },
+};
+
+// Análisis de CV con IA: coincidencia orientativa según el puntaje ponderado.
+export const NIVELES_IA = {
+  ALTA: { etiqueta: 'Coincidencia alta', bg: '#d1e7dd', text: '#0f5132' },
+  MEDIA: { etiqueta: 'Coincidencia media', bg: '#fff3cd', text: '#664d03' },
+  BAJA: { etiqueta: 'Coincidencia baja', bg: '#f8d7da', text: '#842029' },
 };
 
 // Primera pantalla al entrar: el dashboard, que muestra a cada rol sus accesos e indicadores.

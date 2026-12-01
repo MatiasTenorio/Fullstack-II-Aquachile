@@ -1,5 +1,7 @@
 package com.duoc.aquachile_backend.solicitud;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.duoc.aquachile_backend.auth.Permisos;
 import com.duoc.aquachile_backend.auth.UsuarioActual;
 import lombok.RequiredArgsConstructor;
@@ -16,12 +18,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+@Tag(name = "CV de solicitudes", description = "Subir y descargar el CV de una solicitud")
 @RestController
 @RequestMapping("/solicitudes/{solicitudId}/cv")
 @RequiredArgsConstructor
 public class SolicitudArchivoController {
 
     private final SolicitudArchivoService archivoService;
+
+    @Operation(summary = "Subir o reemplazar el CV de la solicitud (PDF, DOC o DOCX, máx. 5 MB)")
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize(Permisos.SOLO_ANALISTA)
@@ -30,6 +35,8 @@ public class SolicitudArchivoController {
                                    @AuthenticationPrincipal Jwt jwt) {
         return archivoService.reemplazarCv(solicitudId, archivo, UsuarioActual.from(jwt));
     }
+
+    @Operation(summary = "Descargar el CV de la solicitud")
 
     @GetMapping
     @PreAuthorize(Permisos.ANALISTA_O_EVALUADOR)

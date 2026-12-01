@@ -11,6 +11,7 @@ import java.util.Map;
  * Analista: solicitudes de todos por estado, candidatos, solicitudes sin evaluador y proximas entrevistas.
  * Evaluador: sus solicitudes por estado, las que esperan informe y sus proximas entrevistas.
  * Administrador: cuentas activas por rol y cuentas inactivas.
+ * Analista y administrador: ofertas publicadas; el analista ademas, postulaciones nuevas (sin revisar).
  */
 public record DashboardResponse(
         Map<EstadoSolicitud, Long> solicitudesPorEstado,
@@ -19,5 +20,7 @@ public record DashboardResponse(
         Long solicitudesSinInforme,
         List<EntrevistaAgendaResponse> proximasEntrevistas,
         Map<Rol, Long> usuariosPorRol,
-        Long usuariosInactivos) {
+        Long usuariosInactivos,
+        Long ofertasPublicadas,
+        Long postulacionesNuevas) {
 }

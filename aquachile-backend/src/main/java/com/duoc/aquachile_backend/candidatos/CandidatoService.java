@@ -19,6 +19,7 @@ public class CandidatoService {
 
     private final CandidatoRepository candidatoRepository;
     private final SolicitudRepository solicitudRepository;
+    private final com.duoc.aquachile_backend.postulaciones.PostulacionRepository postulacionRepository;
     private final RegistroAcciones registro;
 
     @Transactional(readOnly = true)
@@ -80,6 +81,10 @@ public class CandidatoService {
     @Transactional
     public void eliminar(Long id, UsuarioActual actual) {
         Candidato candidato = buscarEntidad(id);
+        if (postulacionRepository.existsByCandidatoId(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "No se puede eliminar un candidato que tiene postulaciones");
+        }
         if (solicitudRepository.existsByCandidatoId(id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "No se puede eliminar un candidato que tiene solicitudes de evaluacion");

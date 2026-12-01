@@ -10,6 +10,8 @@ import './Dashboard.css';
 const ACCESOS = {
   [ROLES.ANALISTA]: [
     { to: '/solicitudes/nueva', icono: 'bi-plus-circle', titulo: 'Nueva solicitud', detalle: 'Crear una solicitud de evaluación' },
+    { to: '/postulaciones?estado=RECIBIDA', icono: 'bi-inbox', titulo: 'Postulaciones nuevas', detalle: 'Revisar quienes postularon en el portal' },
+    { to: '/ofertas', icono: 'bi-briefcase', titulo: 'Ofertas laborales', detalle: 'Publicar o retirar ofertas del portal' },
     { to: '/candidatos', icono: 'bi-person-plus', titulo: 'Registrar candidato', detalle: 'Agregar o editar candidatos' },
     { to: '/solicitudes', icono: 'bi-card-list', titulo: 'Solicitudes', detalle: 'Revisar el estado de cada una' },
     { to: '/calendario', icono: 'bi-calendar3', titulo: 'Calendario', detalle: 'Entrevistas agendadas' },
@@ -22,6 +24,7 @@ const ACCESOS = {
   [ROLES.ADMIN]: [
     { to: '/usuarios', icono: 'bi-person-gear', titulo: 'Usuarios', detalle: 'Crear cuentas y asignar roles' },
     { to: '/acciones', icono: 'bi-clock-history', titulo: 'Historial de acciones', detalle: 'Qué hizo cada usuario y cuándo' },
+    { to: '/ofertas', icono: 'bi-briefcase', titulo: 'Ofertas laborales', detalle: 'Ofertas del portal público de empleos' },
   ],
 };
 
@@ -118,6 +121,12 @@ function Dashboard() {
           <div className="col-6 col-md-4 col-xl-3">
             <Contador numero={datos.solicitudesSinAsignar ?? 0} etiqueta="Solicitudes abiertas sin evaluador" />
           </div>
+          <div className="col-6 col-md-4 col-xl-3">
+            <Contador numero={datos.postulacionesNuevas ?? 0} etiqueta="Postulaciones por revisar" to="/postulaciones?estado=RECIBIDA" />
+          </div>
+          <div className="col-6 col-md-4 col-xl-3">
+            <Contador numero={datos.ofertasPublicadas ?? 0} etiqueta="Ofertas publicadas" to="/ofertas" />
+          </div>
         </div>
       )}
 
@@ -164,6 +173,9 @@ function Dashboard() {
             ))}
             <div className="col-6 col-md-3">
               <Contador numero={datos.usuariosInactivos ?? 0} etiqueta="Cuentas inactivas" />
+            </div>
+            <div className="col-6 col-md-3">
+              <Contador numero={datos.ofertasPublicadas ?? 0} etiqueta="Ofertas publicadas en el portal" to="/ofertas" />
             </div>
           </div>
         </>

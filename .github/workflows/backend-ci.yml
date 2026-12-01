@@ -46,6 +46,13 @@ jobs:
       - name: Compilar y ejecutar pruebas
         run: mvn -B verify
 
+      - name: Guardar el reporte de cobertura (JaCoCo)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura-backend
+          path: aquachile-backend/target/site/jacoco
+
       - name: Guardar reportes de pruebas si fallan
         if: failure()
         uses: actions/upload-artifact@v4

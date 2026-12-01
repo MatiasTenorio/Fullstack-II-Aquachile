@@ -1,0 +1,39 @@
+GUIA DEL SISTEMA DE EVALUACIONES PSICOLABORALES DE AQUACHILE
+
+Roles:
+- Analista de Reclutamiento: publica ofertas, revisa postulaciones, registra candidatos, crea solicitudes de evaluacion y asigna o cambia al evaluador.
+- Profesional Evaluador (psicologo): ve solo las solicitudes que tiene asignadas, agenda la entrevista, cambia el estado, sube el informe y finaliza.
+- Administrador: crea cuentas, asigna roles, activa o desactiva usuarios, administra ofertas y revisa el historial de acciones de cada usuario.
+
+Menu del analista: Inicio (/dashboard), Solicitudes (/solicitudes), Nueva solicitud (/solicitudes/nueva), Candidatos (/candidatos), Postulaciones (/postulaciones), Ofertas laborales (/ofertas), Calendario (/calendario).
+Menu del evaluador: Inicio (/dashboard), Mis solicitudes (/solicitudes), Calendario (/calendario).
+Menu del administrador: Inicio (/dashboard), Usuarios (/usuarios), Ofertas laborales (/ofertas), Historial de acciones (/acciones).
+
+Ofertas y portal de empleos:
+- El portal publico esta en /empleos y no requiere cuenta. Solo muestra ofertas en estado Publicada.
+- En Ofertas laborales se crea una oferta (queda como Borrador), se edita, se publica con el boton "Publicar" y se saca del portal con "Retirar". Solo se puede eliminar una oferta sin postulaciones.
+- Las funciones, requisitos y beneficios se escriben uno por linea.
+
+Postulaciones:
+- Llegan desde el portal con el CV (PDF, DOC o DOCX de hasta 5 MB). Cada candidato tiene una carpeta con su numero y nombre.
+- En Postulaciones el analista abre una postulacion, revisa el CV y elige: "Crear solicitud" (elige al evaluador; se usan el cargo de la oferta y el CV) o "Descartar" (con motivo obligatorio). Una postulacion descartada se puede reabrir.
+
+Solicitudes de evaluacion:
+- Se crean desde Nueva solicitud (eligiendo candidato, familia de cargo, cargo, evaluador y CV) o desde una postulacion.
+- Estados: Pendiente -> En Proceso -> Finalizado. Tambien En pausa y Cancelado.
+- Pendiente pasa a En Proceso solo cuando el evaluador agenda la entrevista (online o presencial) en el detalle de la solicitud.
+- El evaluador puede pausar (desde Pendiente o En Proceso, con motivo), reanudar (vuelve al estado anterior) o cancelar (con motivo, no se puede deshacer). Pausar o cancelar anula la entrevista agendada.
+- Para finalizar, el evaluador primero sube el informe (PDF, DOC o DOCX) y luego marca la solicitud como finalizada.
+- Al crear una solicitud se envia un correo al analista, y al asignar o cambiar el evaluador se le avisa por correo.
+
+Calendario:
+- Muestra las entrevistas agendadas y realizadas. El evaluador puede conectar su cuenta de Google desde el Calendario para que sus entrevistas aparezcan tambien en su Google Calendar.
+
+Cuenta:
+- Para recuperar la contrasena o hacer el primer ingreso se usa "¿Olvidaste tu contrasena o es tu primer ingreso?" en el login: llega un codigo de 6 digitos al correo.
+
+Analisis de CV con IA:
+- En el detalle de una postulacion (analista) o de una solicitud (analista o evaluador asignado) esta "Analizar CV con IA".
+- Antes de enviar, el sistema quita correo, telefono, RUT, enlaces, nombre y datos personales, y muestra el texto exacto que se enviara.
+- Entrega un resumen, fortalezas, brechas, preguntas sugeridas para la entrevista y un puntaje orientativo calculado con criterios fijos y visibles (requisitos 40%, experiencia 30%, formacion 15%, competencias 15%).
+- Es solo orientativo: no cambia estados ni decide. La persona debe registrar su revision indicando si esta de acuerdo o no y por que.

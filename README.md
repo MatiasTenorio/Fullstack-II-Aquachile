@@ -50,13 +50,23 @@ Las contraseñas se definen y restablecen con un código de 6 dígitos enviado p
 - **Modo desarrollo (por defecto):** no se envía ningún correo; el código aparece en la consola del backend.
 - **Gmail:** en `aquachile-backend/src/main/resources/application-local.properties` (ignorado por git) agregar `app.mail.enabled=true`, `spring.mail.username=<cuenta de Gmail>` y `spring.mail.password=<contraseña de aplicación de Google>`. Con Docker se usan las variables `MAIL_ENABLED`, `MAIL_USERNAME` y `MAIL_PASSWORD`.
 
+- **Brevo (despliegue en Render):** Render bloquea SMTP en su plan gratuito, así que en la nube se envía por la API HTTP de Brevo: `MAIL_ENABLED=true`, `MAIL_PROVEEDOR=brevo`, `BREVO_API_KEY` y `MAIL_FROM` (remitente verificado en Brevo).
+
+## Documentación
+
+- [doc/despliegue.md](doc/despliegue.md): despliegue en Render (frontend y backend) con la base en Neon, paso a paso.
+- [doc/swagger.md](doc/swagger.md): documentación de la API en `/swagger-ui.html`.
+- [doc/pruebas.md](doc/pruebas.md): cómo correr las pruebas y cobertura (backend 94 %, frontend 92 %).
+- [doc/ia-groq.md](doc/ia-groq.md): análisis de CV y asistente con IA (Groq).
+- [doc/google-calendar.md](doc/google-calendar.md): conexión con Google Calendar.
+
 ## Google Calendar
 
 Cada evaluador puede conectar su cuenta de Google para que sus entrevistas se copien a su Google Calendar. Está desactivado por defecto. La guía para activarlo está en [doc/google-calendar.md](doc/google-calendar.md).
 
 ## Requisitos previos
 
-- Node.js 18 o superior
+- Node.js 20.19 o superior (lo pide Vite 8)
 - npm
 
 
@@ -182,9 +192,4 @@ El frontend oculta los botones según el rol, pero quien decide es el backend, q
 
 ## Tests
 
-Los tests usan Vitest y Testing Library. No necesitan el backend: la sesión y las llamadas se simulan. Cubren las cuatro pantallas:
-
-- Login: campos, datos faltantes e inicio de sesión.
-- Formulario: errores, CV inválido, cargos según familia y envío correcto.
-- Historial: listado, sin resultados, búsqueda y navegación al detalle.
-- Detalle: datos, cambio de estado, bloqueo sin informe y permisos por rol.
+Los tests del frontend usan Vitest y Testing Library y no necesitan el backend: la sesión y las llamadas se simulan. Cubren todas las pantallas, el cliente de la API, la sesión y las rutas (`npm run coverage`). Los del backend usan JUnit, MockMvc y JaCoCo (`.\mvnw verify`). El detalle y la cobertura están en [doc/pruebas.md](doc/pruebas.md).
