@@ -1,194 +1,198 @@
-# AquaChile - Frontend
+# AquaChile – Evaluaciones psicolaborales
 
-Aplicación web para gestionar solicitudes de evaluación psicolaboral. Tiene dos partes:
+Aplicación web para gestionar el proceso de evaluación psicolaboral de AquaChile, desde que se publica una oferta de trabajo hasta que el psicólogo entrega su informe.
 
-- Un **formulario público** que completa el candidato (sin iniciar sesión).
-- Un **panel interno** donde el equipo de AquaChile revisa las solicitudes, cambia su estado y sube el informe.
+Proyecto de la asignatura **DSY1104 – Desarrollo Full Stack II** (DuocUC). Todos los datos son ficticios.
 
-El frontend se conecta al backend (Spring Boot) por HTTP. No guarda datos propios: todo se pide al backend.
+**Versión en línea**
+
+| Parte | Dirección |
+| --- | --- |
+| Aplicación | https://aquachile-duoc-web.onrender.com |
+| API | https://aquachile-duoc-api.onrender.com |
+| Documentación de la API (Swagger) | https://aquachile-duoc-api.onrender.com/swagger-ui.html |
+
+> El plan gratuito de Render "duerme" el servidor cuando no se usa. La primera carga puede tardar cerca de un minuto.
+
+---
+
+## ¿Qué hace?
+
+1. **La empresa publica ofertas** de trabajo en un portal público.
+2. **Las personas postulan** desde el portal y adjuntan su CV. No necesitan cuenta.
+3. **El analista revisa las postulaciones.** Puede pedir un análisis del CV con IA como apoyo y luego decide si crea una solicitud de evaluación.
+4. **El evaluador agenda la entrevista.** Se copia sola a su Google Calendar.
+5. **El evaluador sube el informe** y la solicitud queda finalizada.
+
+Cada paso queda registrado: quién lo hizo y cuándo.
+
+### Estados de una solicitud
+
+```
+Pendiente ──> En proceso ──> Finalizada
+   (al agendar la entrevista)   (al subir el informe)
+```
+
+Una solicitud también se puede **pausar** (y luego reanudar) o **cancelar**.
+
+### Roles
+
+| Rol | Qué hace |
+| --- | --- |
+| Analista de Reclutamiento | Publica ofertas, revisa postulaciones, registra candidatos y crea solicitudes asignadas a un evaluador. |
+| Profesional Evaluador | Ve solo sus solicitudes, agenda entrevistas y sube el informe. |
+| Administrador | Crea cuentas, asigna roles, activa o desactiva usuarios y revisa el historial de acciones. |
+
+---
+
+## Funciones principales
+
+- **Portal de empleos** público con ofertas y postulación con CV (PDF o Word).
+- **Solicitudes de evaluación** con estados, historial de cambios y CV visible dentro de la app.
+- **Calendario de entrevistas** sincronizado con **Google Calendar** en ambos sentidos: si se borra o mueve la entrevista en Google, también cambia en AquaChile. Muestra los feriados de Chile.
+- **Inteligencia artificial (Groq):**
+  - Análisis orientativo del CV. Antes de enviarlo se ocultan los datos personales y la persona ve exactamente qué se enviará. La IA no decide: la decisión siempre es humana.
+  - Asistente que responde dudas sobre cómo usar el sistema.
+  - Aviso cuando se está acabando el uso gratuito del día.
+- **Correos automáticos** (Brevo) para códigos de acceso y avisos.
+- **Archivos en Google Drive**: CV e informes.
+- **Dashboard** con indicadores del proceso.
+- **Historial de acciones** de cada usuario.
+- **Seguridad:** inicio de sesión con token (JWT), permisos por rol y contraseñas definidas con un código enviado por correo.
+
+---
 
 ## Tecnologías
 
-- React 19 y Vite
-- React Router (rutas)
-- Bootstrap 5 (estilos)
-- docx-preview (vista previa de CV en Word)
-- Vitest y Testing Library (tests)
+| Parte | Tecnología |
+| --- | --- |
+| Frontend | React 19, Vite, Bootstrap 5, React Router |
+| Backend | Java 21, Spring Boot 4, Spring Security (JWT) |
+| Base de datos | PostgreSQL (Neon en la nube), migraciones con Flyway |
+| Servicios externos | Groq (IA), Brevo (correo), Google Calendar y Google Drive |
+| Documentación de la API | Swagger (springdoc-openapi) |
+| Pruebas | JUnit 5, MockMvc y JaCoCo (backend) · Vitest y Testing Library (frontend) |
+| Despliegue | Render (frontend y backend en Docker) + Neon (base de datos) |
 
-## Cómo ejecutarlo
+---
 
-<<<<<<< HEAD
-Desde la carpeta `aquachile-frontend`:
+## Estructura del repositorio
 
 ```
-=======
-| Capa | Tecnología |
-|---|---|
-| Frontend | React (Vite) + Bootstrap 5 |
-| Routing | React Router |
-| Backend | Spring Boot |
-| Base de datos | PostgreSQL |
-| Testing frontend | Vitest + Testing Library |
+aquachile-backend/    API en Spring Boot
+aquachile-frontend/   Aplicación web en React
+docker-compose.yml    Base de datos local (PostgreSQL)
+render.yaml           Configuración del despliegue en Render
+```
 
-## Alcance funcional
+---
 
-- Registro, edición y listado de candidatos
-- Creación, listado, filtro y detalle de solicitudes de evaluación
-- Registro de resultado y actualización de estado de una evaluación
-- Dashboard con indicadores generales del proceso
-- Roles:
-  - **Analista de Reclutamiento:** registra y edita candidatos, crea las solicitudes y asigna al evaluador responsable.
-  - **Profesional Evaluador:** ve solo las solicitudes que tiene asignadas, cambia su estado y sube el informe.
-  - **Administrador:** crea usuarios, asigna roles y activa o desactiva cuentas.
+## Cómo ejecutarlo en tu computador
 
-Estados del flujo: `Pendiente` → `En proceso` → `Finalizada`
+### Necesitas
 
-## Correo y códigos de contraseña
+- Java 21
+- Node.js 20.19 o superior
+- Docker Desktop (para la base de datos)
 
-Las contraseñas se definen y restablecen con un código de 6 dígitos enviado por correo (pantalla "¿Olvidaste tu contraseña o es tu primer ingreso?"). Una cuenta recién creada por el administrador no tiene contraseña: su dueño la define con ese mismo flujo.
+### Pasos
 
-- **Modo desarrollo (por defecto):** no se envía ningún correo; el código aparece en la consola del backend.
-- **Gmail:** en `aquachile-backend/src/main/resources/application-local.properties` (ignorado por git) agregar `app.mail.enabled=true`, `spring.mail.username=<cuenta de Gmail>` y `spring.mail.password=<contraseña de aplicación de Google>`. Con Docker se usan las variables `MAIL_ENABLED`, `MAIL_USERNAME` y `MAIL_PASSWORD`.
+**1. Levantar la base de datos**
 
-- **Brevo (despliegue en Render):** Render bloquea SMTP en su plan gratuito, así que en la nube se envía por la API HTTP de Brevo: `MAIL_ENABLED=true`, `MAIL_PROVEEDOR=brevo`, `BREVO_API_KEY` y `MAIL_FROM` (remitente verificado en Brevo).
+```
+docker compose up -d postgres
+```
 
-## Documentación
+**2. Configurar las claves (solo la primera vez)**
 
-- [doc/despliegue.md](doc/despliegue.md): despliegue en Render (frontend y backend) con la base en Neon, paso a paso.
-- [doc/swagger.md](doc/swagger.md): documentación de la API en `/swagger-ui.html`.
-- [doc/pruebas.md](doc/pruebas.md): cómo correr las pruebas y cobertura (backend 94 %, frontend 92 %).
-- [doc/ia-groq.md](doc/ia-groq.md): análisis de CV y asistente con IA (Groq).
-- [doc/google-calendar.md](doc/google-calendar.md): conexión con Google Calendar.
+Crea el archivo `aquachile-backend/src/main/resources/application-local.properties`. Este archivo **no se sube a Git** porque guarda claves privadas. Sin él la aplicación funciona igual, pero sin IA, correo ni Google:
 
-## Google Calendar
+| Para activar | Propiedades |
+| --- | --- |
+| IA | `app.ia.api-key` |
+| Correo con Gmail | `app.mail.enabled=true`, `spring.mail.username`, `spring.mail.password` |
+| Google Drive | `app.drive.enabled=true`, `app.drive.client-id`, `app.drive.client-secret`, `app.drive.refresh-token` |
+| Google Calendar | `app.google.calendar.enabled=true` (usa el mismo cliente de Google que Drive) |
 
-Cada evaluador puede conectar su cuenta de Google para que sus entrevistas se copien a su Google Calendar. Está desactivado por defecto. La guía para activarlo está en [doc/google-calendar.md](doc/google-calendar.md).
+Sin correo configurado, los códigos de acceso aparecen en la consola del backend.
 
-## Requisitos previos
+**3. Iniciar el backend**
 
-- Node.js 20.19 o superior (lo pide Vite 8)
-- npm
+```
+cd aquachile-backend
+.\mvnw spring-boot:run
+```
 
+Queda en http://localhost:8080. Al iniciar, Flyway crea o actualiza las tablas solo.
 
-## Instalación y ejecución
+**4. Iniciar el frontend** (en otra terminal)
 
-```bash
-git clone <url-del-repositorio>
+```
 cd aquachile-frontend
->>>>>>> ecde63f (Feat (Develop: AquaChile App v1.5)
 npm install
 npm run dev
 ```
 
-La página queda en `http://localhost:5173`. El backend debe estar corriendo en `http://localhost:8080`. Si está en otra dirección, se crea un archivo `.env` con:
+Abre http://localhost:5173.
 
-```
-VITE_API_URL=http://direccion-del-backend
-```
+### Cuentas de prueba
 
-Otros comandos:
-
-| Comando | Qué hace |
+| Rol | Correo |
 | --- | --- |
-| `npm run test` | Ejecuta los tests y queda esperando cambios |
-| `npx vitest run` | Ejecuta los tests una sola vez |
-| `npm run build` | Genera la versión final en `dist/` |
-| `npm run lint` | Revisa el estilo del código |
+| Analista | analista@aquachile.test |
+| Evaluador | evaluador@aquachile.test |
+| Administrador | admin@aquachile.test |
 
-## Organización de carpetas
+La contraseña de prueba la entrega el equipo. Son cuentas solo para la demostración: se desactivarán después de la evaluación.
+
+---
+
+## Pruebas
+
+| Parte | Cantidad | Cobertura de líneas | Comando |
+| --- | --- | --- | --- |
+| Backend | 78 | 94 % | `.\mvnw verify` (en `aquachile-backend`) |
+| Frontend | 174 | 92 % | `npm run coverage` (en `aquachile-frontend`) |
+
+Ambos comandos fallan si la cobertura baja del mínimo exigido (85 %). Las pruebas del backend necesitan la base de datos local encendida.
+
+Para correr una sola prueba:
 
 ```
-src/
-  main.jsx            Punto de entrada
-  App.jsx             Lista de rutas de la aplicación
-  index.css           Estilos generales
-  setupTests.js       Configuración de los tests
-  pages/              Una carpeta-archivo por pantalla
-  components/         Piezas reutilizables
-  layouts/            Estructura común de las pantallas internas
-  context/            Estado compartido (sesión del usuario)
-  services/           Comunicación con el backend
-  data/               Textos y listas fijas
-  assets/             Imágenes
+.\mvnw test "-Dtest=GoogleCalendarTest"
+npx vitest run src/pages/Calendario.test.jsx
 ```
 
-### pages
+---
 
-Cada archivo es una pantalla completa. Los tests están al lado, con el nombre `Pantalla.test.jsx`.
+## Documentación de la API
 
-| Archivo | Ruta | Quién la ve |
-| --- | --- | --- |
-| `FormularioSolicitud.jsx` | `/solicitudes/nueva` | Público |
-| `Login.jsx` | `/login` | Público |
-| `HistorialSolicitudes.jsx` | `/solicitudes` | Usuarios con sesión |
-| `DetalleSolicitud.jsx` | `/solicitudes/:id` | Usuarios con sesión |
+Con el backend encendido, abre `/swagger-ui.html`:
 
-### components
+- Local: http://localhost:8080/swagger-ui.html
+- En línea: https://aquachile-duoc-api.onrender.com/swagger-ui.html
 
-- `ProtectedRoute.jsx`: si no hay sesión, redirige a `/login`.
-- `CvPreview.jsx`: muestra el CV dentro de la caja. Los PDF se ven con el visor del navegador y los DOCX con docx-preview, reducidos para que quepan a lo ancho.
+Para probar los endpoints protegidos:
 
-### layouts
+1. Inicia sesión con `POST /auth/login`.
+2. Copia el `token` de la respuesta.
+3. Pégalo en el botón **Authorize**.
 
-- `MainLayout.jsx`: barra superior con el logo, el nombre y rol del usuario, y el botón "Cerrar sesión". Las pantallas internas se dibujan debajo.
+---
 
-### context
+## Despliegue
 
-- `AuthContext.jsx`: guarda quién inició sesión y entrega a toda la aplicación:
-  - `login` y `logout`
-  - `usuarioActual` (nombre y rol)
-  - `api` y `descargar`, que llaman al backend con el token ya puesto
+El archivo `render.yaml` crea en Render los dos servicios:
 
-### services
+- el **frontend** como sitio estático;
+- el **backend** con Docker.
 
-- `api.js`: único lugar que habla con el backend.
-  - `apiFetch` hace la petición y convierte los errores en un `ApiError` con mensaje en español.
-  - `descargarArchivo` y `guardarArchivo` sirven para bajar CV e informes.
-  - `enviarSolicitudPublica` envía el formulario del candidato.
+La base de datos está en **Neon**. Cada cambio que se sube a la rama `develop` se publica automáticamente.
 
-### data
+Las claves (base de datos, JWT, Groq, Brevo y Google) se cargan como variables de entorno en Render, nunca en el repositorio.
 
-- `catalogos.js`: listas que usan varias pantallas.
-  - Familias de cargo y los cargos de cada una.
-  - Estados de una solicitud, con su texto y color.
-  - Etiquetas de los roles y qué roles pueden cambiar el estado.
+---
 
-Si se agrega un cargo o se cambia el texto de un estado, se edita solo este archivo (y el catálogo equivalente en el backend, `CatalogoCargos.java`).
+## Documentación del proyecto
 
-## Cómo funciona
-
-### Rutas
-
-`App.jsx` define dos grupos de rutas:
-
-- **Públicas**: el formulario y el login. Cualquier otra dirección vuelve al formulario.
-- **Protegidas**: historial y detalle. Van envueltas en `ProtectedRoute` y `MainLayout`.
-
-### Sesión
-
-1. En `Login.jsx` la persona ingresa correo y contraseña. `AuthContext` los envía al backend.
-2. El backend responde con un token. Se guarda en `sessionStorage`: la sesión sobrevive a recargar la página, pero se pierde al cerrar la pestaña.
-3. Cada llamada posterior lleva el token. Si el backend responde 401 (token vencido), la sesión se cierra sola.
-
-### Flujo de una solicitud
-
-1. El candidato completa el formulario: nombre, correo, familia de cargo, cargo y CV (PDF, DOC o DOCX, máximo 5 MB). Los cargos disponibles dependen de la familia elegida.
-2. El backend guarda la solicitud y el CV (en Google Drive, en una carpeta por candidato).
-3. En el historial, el equipo busca y filtra solicitudes. Los filtros se aplican en el backend.
-4. En el detalle se ve el CV y los datos. El estado solo avanza: Pendiente, En Proceso, Completo.
-5. Para pasar a Completo hay que subir antes el informe del psicólogo (PDF, DOC o DOCX, máximo 5 MB).
-6. Quien actualiza el estado queda como responsable de la solicitud.
-
-### Roles
-
-| Rol | Puede |
-| --- | --- |
-| Analista de Reclutamiento | Ver, cambiar estado y subir informe |
-| Profesional Evaluador | Igual, pero solo ve las solicitudes asignadas a él o sin asignar |
-| Administrador | Ver, cambiar estado y subir informe |
-
-El frontend oculta los botones según el rol, pero quien decide es el backend, que rechaza las acciones no permitidas.
-
-## Tests
-
-Los tests del frontend usan Vitest y Testing Library y no necesitan el backend: la sesión y las llamadas se simulan. Cubren todas las pantallas, el cliente de la API, la sesión y las rutas (`npm run coverage`). Los del backend usan JUnit, MockMvc y JaCoCo (`.\mvnw verify`). El detalle y la cobertura están en [doc/pruebas.md](doc/pruebas.md).
+La documentación detallada (despliegue paso a paso, IA, Google Calendar, pruebas y Swagger) y el registro de cambios están en la carpeta compartida del equipo en Google Drive.
