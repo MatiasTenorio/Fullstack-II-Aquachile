@@ -4,8 +4,8 @@ El proyecto exige al menos **85 % de cobertura en el backend y en el frontend po
 
 | Capa | Herramientas | Pruebas | Cobertura de líneas |
 |---|---|---|---|
-| Backend (Spring Boot) | JUnit 5, Spring Boot Test, MockMvc, Mockito, AssertJ, JaCoCo | 76 | 94,2 % |
-| Frontend (React) | Vitest, React Testing Library, user-event, cobertura V8 | 172 | 91,8 % |
+| Backend (Spring Boot) | JUnit 5, Spring Boot Test, MockMvc, Mockito, AssertJ, JaCoCo | 78 | 94,0 % |
+| Frontend (React) | Vitest, React Testing Library, user-event, cobertura V8 | 174 | 92,0 % |
 
 Medición del 30-11-2026.
 
@@ -35,7 +35,7 @@ Cada prueba corre dentro de una transacción que se deshace al terminar, así qu
 | `integracion/AutenticacionYUsuariosTest` | Integración (API completa) | Inicio de sesión, permisos por rol, cuentas, roles y activación, historial de acciones, contraseña con código por correo (vigencia, un solo uso, bloqueo tras 5 intentos) y cambio por el administrador |
 | `integracion/SolicitudesTest` | Integración | Candidatos, creación de solicitudes con CV (validación de formato y contenido), filtros, acceso del evaluador solo a lo suyo, cambio de evaluador, entrevistas (cruce de horarios, reprogramación, realizada), pausa, reanudación, cancelación, informe y finalización, calendario y dashboard de cada rol |
 | `integracion/OfertasYPostulacionesTest` | Integración | Ofertas (validaciones, publicar/retirar, eliminar), portal público, postulación con CV, duplicados, crear solicitud desde la postulación, descartar y reabrir, análisis de CV con IA y revisión humana, asistente |
-| `integracion/GoogleCalendarTest` | Integración con un servidor local que imita a Google | Conexión de la cuenta (y sus errores), creación, actualización y borrado de eventos, renovación del permiso, permiso revocado y desconexión |
+| `integracion/GoogleCalendarTest` | Integración con un servidor local que imita a Google | Conexión de la cuenta (y sus errores), creación, actualización y borrado de eventos, renovación del permiso, permiso revocado y desconexión; entrevistas borradas o movidas desde Google (se cancelan o reprograman; horas inválidas se corrigen en Google) y feriados |
 | `ia/AnonimizadorTest` | Unitaria | Que el texto enviado a la IA no lleve nombre, correo, teléfono, RUT, enlaces ni datos personales, y que conserve lo útil |
 | `ia/AnalisisCvServiceTest` | Unitaria con Mockito | Puntaje ponderado calculado por el sistema, respuestas inválidas de la IA, permisos y estado con el uso diario |
 | `ia/AsistenteServiceTest` | Unitaria con Mockito | Contexto de cada rol sin nombres de candidatos |
@@ -51,8 +51,8 @@ Cada prueba corre dentro de una transacción que se deshace al terminar, así qu
 | `auditoria` | 88 / 88 | 100,0 % |
 | `auth` (todo) | 229 / 231 | 99,1 % |
 | `candidatos` | 89 / 90 | 98,9 % |
-| `entrevista` | 114 / 114 | 100,0 % |
-| `googlecalendar` | 263 / 274 | 96,0 % |
+| `entrevista` | 147 / 147 | 100,0 % |
+| `googlecalendar` | 316 / 336 | 94,0 % |
 | `ia` | 457 / 464 | 98,5 % |
 | `notificaciones` | 48 / 52 | 92,3 % |
 | `ofertas` | 107 / 107 | 100,0 % |

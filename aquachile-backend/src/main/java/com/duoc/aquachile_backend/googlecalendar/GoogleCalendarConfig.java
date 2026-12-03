@@ -22,6 +22,8 @@ public class GoogleCalendarConfig {
     private final String userinfoUrl;
     private final String revokeUrl;
     private final String apiUrl;
+    /** Calendario publico de feriados de Chile en Google (en espanol). */
+    private final String calendarioFeriados;
 
     public GoogleCalendarConfig(
             @Value("${app.google.calendar.enabled}") boolean enabled,
@@ -33,7 +35,8 @@ public class GoogleCalendarConfig {
             @Value("${app.google.calendar.token-url}") String tokenUrl,
             @Value("${app.google.calendar.userinfo-url}") String userinfoUrl,
             @Value("${app.google.calendar.revoke-url}") String revokeUrl,
-            @Value("${app.google.calendar.api-url}") String apiUrl) {
+            @Value("${app.google.calendar.api-url}") String apiUrl,
+            @Value("${app.google.calendar.feriados:es.cl#holiday@group.v.calendar.google.com}") String calendarioFeriados) {
         this.enabled = enabled;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
@@ -44,6 +47,7 @@ public class GoogleCalendarConfig {
         this.userinfoUrl = userinfoUrl;
         this.revokeUrl = revokeUrl;
         this.apiUrl = apiUrl;
+        this.calendarioFeriados = calendarioFeriados;
     }
 
     /** La integracion funciona solo si esta activada y tiene las credenciales del proyecto de Google Cloud. */

@@ -46,6 +46,7 @@ describe('Calendario', () => {
       if (ruta === '/google/calendar/autorizacion') return { url: 'https://accounts.google.com/o/oauth2/v2/auth?x=1' };
       if (ruta === '/google/calendar/conexion') return { habilitado: true, conectado: false, googleEmail: null };
       if (ruta === '/google/calendar/sincronizacion') return sincronizacion;
+      if (ruta.startsWith('/google/calendar/feriados')) return [{ fecha: '2026-11-20', nombre: 'Feriado de prueba' }, { fecha: '2026-11-20', nombre: 'Otro' }];
       if (opciones?.method === 'POST') return {};
       return ruta.startsWith('/entrevistas') ? [entrevista] : solicitudes;
     });
@@ -183,6 +184,38 @@ describe('Calendario', () => {
     await screen.findByText(/15:00 Ana Pérez/);
     await user.click(screen.getByRole('button', { name: /^19 de noviembre/ }));
     expect(await screen.findByText(/Aún no está en Google Calendar/)).toBeInTheDocument();
+  });
+
+  it('avisa los cambios hechos en Google Calendar y vuelve a revisar al regresar a la pestaña', async () => {
+    // Calendario
+    estadoGoogle = { habilitado: true, conectado: true, googleEmail: 'evaluador.demo@gmail.test' };
+    sincronizacion = { copiadas: 0, pendientes: 0, canceladas: 1, reprogramadas: 2 };
+    renderPagina();
+    expect(await screen.findByText(/Se aplicaron cambios hechos en Google Calendar: 1 entrevista cancelada y 2 entrevistas reprogramadas/))
+      .toBeInTheDocument();
+    const llamadas = () => auth.api.mock.calls.filter(([ruta]) => ruta === '/google/calendar/sincronizacion').length;
+    expect(llamadas()).toBe(1);
+
+    // Volver a la pestaña antes de 15 s no consulta de nuevo; después sí
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(llamadas()).toBe(1);
+    vi.setSystemTime(new Date(HOY.getTime() + 20000));
+    sincronizacion = { copiadas: 0, pendientes: 0, canceladas: 2, reprogramadas: 1 };
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(await screen.findByText(/2 entrevistas canceladas y 1 entrevista reprogramada/)).toBeInTheDocument();
+    expect(llamadas()).toBe(2);
+  });
+
+  it('marca los feriados de Chile cuando Google está conectado', async () => {
+    // Calendario
+    estadoGoogle = { habilitado: true, conectado: true, googleEmail: 'evaluador.demo@gmail.test' };
+    const user = userEvent.setup();
+    renderPagina();
+    const dia = await screen.findByRole('button', { name: /^20 de noviembre.*feriado: Feriado de prueba \/ Otro/ });
+    expect(dia).toHaveClass('feriado');
+    await user.click(dia);
+    expect(screen.getByText(/Feriado: Feriado de prueba/)).toBeInTheDocument();
+    expect(auth.api).toHaveBeenCalledWith(expect.stringMatching(/^\/google\/calendar\/feriados\?desde=.*&hasta=/));
   });
 
   it('no sincroniza si Google no está conectado', async () => {

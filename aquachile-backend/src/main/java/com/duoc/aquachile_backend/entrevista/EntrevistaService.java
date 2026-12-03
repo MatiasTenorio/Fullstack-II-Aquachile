@@ -4,7 +4,9 @@ import com.duoc.aquachile_backend.auditoria.RegistroAcciones;
 import com.duoc.aquachile_backend.auditoria.TipoAccion;
 import com.duoc.aquachile_backend.auth.Rol;
 import com.duoc.aquachile_backend.auth.UsuarioActual;
+import com.duoc.aquachile_backend.googlecalendar.EventoGoogle;
 import com.duoc.aquachile_backend.googlecalendar.GoogleCalendarService;
+import com.duoc.aquachile_backend.googlecalendar.SincronizacionResponse;
 import com.duoc.aquachile_backend.solicitud.EstadoSolicitud;
 import com.duoc.aquachile_backend.solicitud.Solicitud;
 import com.duoc.aquachile_backend.solicitud.SolicitudResponse;
@@ -25,6 +27,8 @@ public class EntrevistaService {
 
     /** El calendario pide de a un mes; se deja margen para las semanas que asoman de los meses vecinos. */
     private static final long MAX_DIAS_AGENDA = 62;
+    /** Un evento movido en Google que dure mas que esto no se toma como entrevista valida. */
+    private static final Duration DURACION_MAXIMA_GOOGLE = Duration.ofHours(8);
 
     private final EntrevistaRepository entrevistaRepository;
     private final SolicitudService solicitudService;
@@ -97,6 +101,73 @@ public class EntrevistaService {
         registro.registrar(actual, TipoAccion.ENTREVISTA_REALIZADA, "Marcó como realizada la entrevista de la solicitud "
                 + RegistroAcciones.referencia(solicitud), solicitud);
         return solicitudService.aResponse(solicitud);
+    }
+
+    /**
+     * Sincroniza el calendario del evaluador con su Google Calendar (se llama al abrir el calendario).
+     * 1) Si borraron en Google el evento de una entrevista agendada, la entrevista se cancela y la solicitud
+     *    queda lista para agendar otra. 2) Si movieron el evento, la entrevista se reprograma a esa hora; si la
+     *    nueva hora no es valida (pasada o cruzada con otra entrevista), se deja la de AquaChile y se corrige
+     *    el evento en Google. 3) Las entrevistas que aun no estan en Google se copian.
+     * Todo queda en el historial de la solicitud y en las acciones del evaluador.
+     */
+    @Transactional
+    public SincronizacionResponse sincronizarConGoogle(UsuarioActual actual) {
+        int canceladas = 0;
+        int reprogramadas = 0;
+        if (googleCalendar.estaConectado(actual.id())) {
+            for (Entrevista entrevista : entrevistaRepository.buscarEnGoogle(actual.id(), EstadoEntrevista.AGENDADA, Instant.now())) {
+                EventoGoogle evento = googleCalendar.consultar(entrevista, entrevista.getSolicitud().getResponsable()).orElse(null);
+                if (evento == null) {
+                    continue;
+                }
+                if (evento.eliminado()) {
+                    cancelarPorGoogle(entrevista, actual);
+                    canceladas++;
+                } else if (!evento.inicio().equals(entrevista.getInicio()) || !evento.fin().equals(entrevista.getFin())) {
+                    if (reprogramarPorGoogle(entrevista, evento, actual)) {
+                        reprogramadas++;
+                    }
+                }
+            }
+        }
+        SincronizacionResponse copia = googleCalendar.sincronizarPendientes(actual.id());
+        return new SincronizacionResponse(copia.copiadas(), copia.pendientes(), canceladas, reprogramadas);
+    }
+
+    private void cancelarPorGoogle(Entrevista entrevista, UsuarioActual actual) {
+        Solicitud solicitud = entrevista.getSolicitud();
+        entrevista.setEstado(EstadoEntrevista.CANCELADA);
+        entrevista.setGoogleEventId(null);
+        solicitudService.registrarHistorial(solicitud, solicitud.getEstado(), solicitud.getEstado(),
+                "Entrevista del " + SolicitudService.formatear(entrevista.getInicio())
+                        + " cancelada: se eliminó el evento desde Google Calendar", actual);
+        registro.registrar(actual, TipoAccion.ENTREVISTA_CANCELADA, "Canceló desde Google Calendar la entrevista de la solicitud "
+                + RegistroAcciones.referencia(solicitud) + " del " + SolicitudService.formatear(entrevista.getInicio()), solicitud);
+    }
+
+    /** Devuelve true si se aplico la hora de Google; false si se mantuvo la de AquaChile. */
+    private boolean reprogramarPorGoogle(Entrevista entrevista, EventoGoogle evento, UsuarioActual actual) {
+        Solicitud solicitud = entrevista.getSolicitud();
+        boolean valida = evento.inicio().isAfter(Instant.now())
+                && evento.fin().isAfter(evento.inicio())
+                && Duration.between(evento.inicio(), evento.fin()).compareTo(DURACION_MAXIMA_GOOGLE) <= 0
+                && !entrevistaRepository.existeCruce(actual.id(), EstadoEntrevista.AGENDADA,
+                        evento.inicio(), evento.fin(), entrevista.getId());
+        if (!valida) {
+            // Se devuelve el evento de Google a la hora registrada en AquaChile
+            googleCalendar.sincronizar(entrevista, solicitud.getResponsable());
+            return false;
+        }
+        Instant inicioAnterior = entrevista.getInicio();
+        entrevista.setInicio(evento.inicio());
+        entrevista.setFin(evento.fin());
+        solicitudService.registrarHistorial(solicitud, solicitud.getEstado(), solicitud.getEstado(),
+                "Entrevista reprogramada desde Google Calendar para el " + SolicitudService.formatear(entrevista.getInicio()), actual);
+        registro.registrar(actual, TipoAccion.ENTREVISTA_REPROGRAMADA, "Reprogramó desde Google Calendar la entrevista de la solicitud "
+                + RegistroAcciones.referencia(solicitud) + " del " + SolicitudService.formatear(inicioAnterior)
+                + " al " + SolicitudService.formatear(entrevista.getInicio()), solicitud);
+        return true;
     }
 
     /**

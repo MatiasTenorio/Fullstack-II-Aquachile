@@ -65,6 +65,22 @@ public interface EntrevistaRepository extends JpaRepository<Entrevista, Long> {
                                      @Param("estado") EstadoEntrevista estado,
                                      @Param("ahora") Instant ahora);
 
+    /** Entrevistas agendadas del evaluador que aun no terminan y que ya tienen evento en su Google Calendar. */
+    @Query("""
+            select e from Entrevista e
+            join fetch e.solicitud s
+            join fetch s.candidato
+            join fetch s.responsable r
+            where r.id = :evaluadorId
+              and e.estado = :estado
+              and e.googleEventId is not null
+              and e.fin > :ahora
+            order by e.inicio
+            """)
+    List<Entrevista> buscarEnGoogle(@Param("evaluadorId") Long evaluadorId,
+                                    @Param("estado") EstadoEntrevista estado,
+                                    @Param("ahora") Instant ahora);
+
     /**
      * Indica si el evaluador ya tiene otra entrevista agendada que se cruza con el horario [inicio, fin).
      * excluirId es la entrevista que se esta reprogramando (o -1 si se esta creando una nueva).

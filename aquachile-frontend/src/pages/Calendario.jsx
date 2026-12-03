@@ -21,6 +21,9 @@ const RESULTADO_GOOGLE = {
 const dos = (n) => String(n).padStart(2, '0');
 
 // Clave de un día en hora local, ej: "2026-11-19". Sirve para agrupar las entrevistas por día.
+// Para no consultar Google en cada cambio de pestaña
+const ESPERA_SINCRONIZACION_MS = 15000;
+
 function claveDia(fecha) {
   return `${fecha.getFullYear()}-${dos(fecha.getMonth() + 1)}-${dos(fecha.getDate())}`;
 }
@@ -144,20 +147,66 @@ function Calendario() {
       });
   }, [api, esEvaluador]);
 
-  // Al abrir el calendario con Google conectado, se copian solas las entrevistas que aún no están allá
-  // (agendadas antes de conectar o cuando Google falló). Se hace una vez por visita.
-  const sincronizado = useRef(false);
-  useEffect(() => {
-    if (!google?.conectado || sincronizado.current) return;
-    sincronizado.current = true;
+  // Sincronización con Google Calendar (solo con la cuenta conectada), al abrir el calendario y cada vez
+  // que se vuelve a esta pestaña (por ejemplo, después de editar en Google Calendar):
+  // - copia a Google las entrevistas que aún no están allá;
+  // - cancela las que se borraron en Google y reprograma las que se movieron.
+  const ultimaSincronizacion = useRef(0);
+  const sincronizarConGoogle = useCallback(() => {
+    if (Date.now() - ultimaSincronizacion.current < ESPERA_SINCRONIZACION_MS) return;
+    ultimaSincronizacion.current = Date.now();
     api('/google/calendar/sincronizacion', { method: 'POST' })
       .then((resultado) => {
-        if (resultado?.copiadas > 0) cargarEntrevistas();
+        if (!resultado) return;
+        const { copiadas = 0, canceladas = 0, reprogramadas = 0 } = resultado;
+        if (copiadas + canceladas + reprogramadas > 0) {
+          cargarEntrevistas();
+          cargarAgendables();
+        }
+        const cambios = [];
+        if (canceladas > 0) cambios.push(`${canceladas} ${canceladas === 1 ? 'entrevista cancelada' : 'entrevistas canceladas'}`);
+        if (reprogramadas > 0) cambios.push(`${reprogramadas} ${reprogramadas === 1 ? 'entrevista reprogramada' : 'entrevistas reprogramadas'}`);
+        if (cambios.length > 0) {
+          setAviso({ tipo: 'info', texto: `Se aplicaron cambios hechos en Google Calendar: ${cambios.join(' y ')}. Quedaron en el historial de cada solicitud.` });
+        }
       })
       .catch(() => {
-        // si falla, se reintentará la próxima vez que se abra el calendario
+        // si falla, se reintentará la próxima vez
       });
-  }, [api, google, cargarEntrevistas]);
+  }, [api, cargarEntrevistas, cargarAgendables]);
+
+  useEffect(() => {
+    if (!google?.conectado) return undefined;
+    sincronizarConGoogle();
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') sincronizarConGoogle();
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => document.removeEventListener('visibilitychange', alVolver);
+  }, [google, sincronizarConGoogle]);
+
+  // Feriados de Chile desde Google Calendar (fecha 'AAAA-MM-DD' -> nombre), para el mes visible
+  const [feriados, setFeriados] = useState({});
+  useEffect(() => {
+    if (!google?.conectado) return undefined;
+    let cancelado = false;
+    const grilla = diasDeLaGrilla(mes);
+    const hasta = new Date(grilla[grilla.length - 1]);
+    hasta.setDate(hasta.getDate() + 1);
+    api(`/google/calendar/feriados?desde=${grilla[0].toISOString()}&hasta=${hasta.toISOString()}`)
+      .then((lista) => {
+        if (cancelado) return;
+        const mapa = {};
+        for (const { fecha, nombre } of lista ?? []) mapa[fecha] = mapa[fecha] ? `${mapa[fecha]} / ${nombre}` : nombre;
+        setFeriados(mapa);
+      })
+      .catch(() => {
+        // sin feriados el calendario funciona igual
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [api, google, mes]);
 
   useEffect(() => {
     cargarEntrevistas();
@@ -286,8 +335,10 @@ function Calendario() {
             {dias.map((dia) => {
               const clave = claveDia(dia);
               const eventos = porDia[clave] ?? [];
+              const feriado = google?.conectado ? feriados[clave] : undefined;
               const clases = [
                 'calendario-dia',
+                feriado ? 'feriado' : '',
                 dia.getMonth() !== mes.getMonth() ? 'otro-mes' : '',
                 clave === hoy ? 'hoy' : '',
                 clave === seleccionado ? 'seleccionado' : '',
@@ -297,11 +348,12 @@ function Calendario() {
                   type="button"
                   key={clave}
                   className={clases}
-                  aria-label={`${dia.toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}, ${eventos.length} entrevistas`}
+                  aria-label={`${dia.toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}, ${eventos.length} entrevistas${feriado ? `, feriado: ${feriado}` : ''}`}
                   aria-pressed={clave === seleccionado}
                   onClick={() => seleccionarDia(dia)}
                 >
                   <span className="calendario-numero">{dia.getDate()}</span>
+                  {feriado && <span className="calendario-feriado" title={feriado}>{feriado}</span>}
                   {eventos.slice(0, MAX_EVENTOS_POR_DIA).map((e) => (
                     <span
                       key={e.id}
@@ -326,6 +378,9 @@ function Calendario() {
         <div className="col-lg-4">
           <div className="calendario-panel">
             <h3 className="calendario-panel-titulo">{tituloDia}</h3>
+            {google?.conectado && feriados[seleccionado] && (
+              <p className="text-muted small mb-2"><i className="bi bi-flag" aria-hidden="true"></i> Feriado: {feriados[seleccionado]}</p>
+            )}
 
             {aviso && <div className={`alert alert-${aviso.tipo} py-2`} role="alert">{aviso.texto}</div>}
 

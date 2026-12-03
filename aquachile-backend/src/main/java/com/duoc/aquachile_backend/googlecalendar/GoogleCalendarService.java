@@ -193,6 +193,67 @@ public class GoogleCalendarService {
         return new SincronizacionResponse(copiadas, pendientes);
     }
 
+    /**
+     * Consulta en Google el evento de una entrevista. Vacio si no se puede saber (sin conexion, sin evento,
+     * Google fallo o el evento es de dia completo); asi nunca se cancela ni mueve nada por un error.
+     */
+    public Optional<EventoGoogle> consultar(Entrevista entrevista, Usuario dueno) {
+        String eventoId = entrevista.getGoogleEventId();
+        if (eventoId == null) {
+            return Optional.empty();
+        }
+        return conexionDe(dueno).flatMap(conexion -> {
+            try {
+                Map<String, Object> evento = google.leerEvento(tokenDeAcceso(conexion), eventoId);
+                if (evento == null || "cancelled".equals(evento.get("status"))) {
+                    return Optional.of(EventoGoogle.borrado());
+                }
+                Instant inicio = instante(evento.get("start"));
+                Instant fin = instante(evento.get("end"));
+                return inicio != null && fin != null ? Optional.of(new EventoGoogle(false, inicio, fin)) : Optional.empty();
+            } catch (GoogleAutorizacionRevocadaException e) {
+                olvidar(conexion);
+            } catch (RuntimeException e) {
+                log.warn("No se pudo leer de Google Calendar el evento de la entrevista {}: {}", entrevista.getId(), e.getMessage());
+            }
+            return Optional.empty();
+        });
+    }
+
+    /** Feriados de Chile entre las fechas, leidos con la cuenta de Google del evaluador. Vacio si no esta conectado. */
+    @Transactional
+    public java.util.List<FeriadoResponse> feriados(UsuarioActual actual, Instant desde, Instant hasta) {
+        if (!estaConectado(actual.id())) {
+            return java.util.List.of();
+        }
+        GoogleConexion conexion = conexionRepository.findByUsuarioId(actual.id()).orElseThrow();
+        try {
+            return google.listarEventos(tokenDeAcceso(conexion), config.getCalendarioFeriados(), desde, hasta).stream()
+                    .filter(e -> e.get("start") instanceof Map<?, ?> inicio && inicio.get("date") != null)
+                    .map(e -> new FeriadoResponse(java.time.LocalDate.parse(((Map<?, ?>) e.get("start")).get("date").toString()),
+                            String.valueOf(e.get("summary"))))
+                    .distinct()
+                    .toList();
+        } catch (GoogleAutorizacionRevocadaException e) {
+            olvidar(conexion);
+        } catch (RuntimeException e) {
+            log.warn("No se pudieron leer los feriados de Google Calendar: {}", e.getMessage());
+        }
+        return java.util.List.of();
+    }
+
+    /** Fecha y hora de un "start"/"end" de Google; null si es un evento de dia completo o no viene. */
+    private static Instant instante(Object valor) {
+        if (valor instanceof Map<?, ?> mapa && mapa.get("dateTime") != null) {
+            try {
+                return java.time.OffsetDateTime.parse(mapa.get("dateTime").toString()).toInstant();
+            } catch (java.time.format.DateTimeParseException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
     public boolean estaConectado(Long usuarioId) {
         return config.isListo() && conexionRepository.findByUsuarioId(usuarioId).isPresent();
     }

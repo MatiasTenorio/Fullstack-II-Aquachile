@@ -56,6 +56,12 @@ Para probar, agenda una entrevista y revisa que aparezca en Google Calendar con 
 
 - **El permiso vence a los 7 días.** Mientras la app de Google Cloud esté en modo *Prueba*, Google caduca la conexión una semana después. Cuando pasa, el sistema lo detecta, quita la conexión y el evaluador vuelve a ver el botón "Conectar Google Calendar". Antes de una demostración conviene reconectar.
 - **Entrevistas que no quedaron en Google se copian solas.** Al conectar la cuenta se copian de inmediato las entrevistas agendadas que aún no terminan. Si Google falló al agendar o reprogramar, se reintenta automáticamente cada vez que el evaluador abre el Calendario (`POST /google/calendar/sincronizacion`). Mientras tanto, el detalle del día indica "Aún no está en Google Calendar".
+- **Lo que se cambia en Google se refleja en AquaChile.** Al abrir el Calendario, y cada vez que se vuelve a esa pestaña (como máximo cada 15 segundos), el sistema revisa en Google las entrevistas agendadas y futuras del evaluador:
+  - Si se **borró** el evento en Google, la entrevista se **cancela** en AquaChile ("cancelada: se eliminó el evento desde Google Calendar" en el historial) y la solicitud queda lista para agendar otra.
+  - Si se **movió** el evento, la entrevista se **reprograma** a esa hora, siempre que sea futura, dure como máximo 8 horas y no choque con otra entrevista. Si no cumple, se mantiene la hora de AquaChile y el evento vuelve a esa hora en Google.
+  - Si Google falla o el evento quedó como "todo el día", no se cambia nada.
+  - Los cambios en título, descripción o lugar hechos en Google no se copian a AquaChile.
+- **Feriados.** Con la cuenta conectada, el Calendario marca en gris los feriados de Chile, leídos del calendario público de feriados de Google (`app.google.calendar.feriados`). Los analistas no conectan Google, así que no los ven.
 - **Desconectar.** El botón "Desconectar" quita el permiso. Los eventos que ya estaban en Google Calendar no se borran.
 - **No se invita al candidato.** El evento queda solo en el calendario del evaluador; los correos de los candidatos son ficticios.
 - **El permiso se guarda cifrado** en la tabla `google_conexiones`. La clave de cifrado sale de `JWT_SECRET`: si ese secreto cambia, todos deben reconectar.

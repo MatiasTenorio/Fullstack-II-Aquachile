@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.duoc.aquachile_backend.auth.Usuario;
 import com.duoc.aquachile_backend.entrevista.Entrevista;
 import com.duoc.aquachile_backend.entrevista.EntrevistaRepository;
+import com.duoc.aquachile_backend.entrevista.EstadoEntrevista;
 import com.duoc.aquachile_backend.googlecalendar.CifradorTokens;
 import com.duoc.aquachile_backend.googlecalendar.GoogleConexion;
 import com.duoc.aquachile_backend.googlecalendar.GoogleConexionRepository;
@@ -51,6 +52,8 @@ class GoogleCalendarTest extends PruebaIntegracion {
     private static final List<String> RECIBIDAS = new CopyOnWriteArrayList<>();
     private static final AtomicBoolean FALLAR_EVENTOS = new AtomicBoolean();
     private static final AtomicInteger EVENTOS = new AtomicInteger();
+    /** Respuesta del "Google" de prueba al leer un evento por id; sin entrada responde "{}" (sin cambios). */
+    private static final java.util.Map<String, String> LECTURAS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final HttpServer GOOGLE = iniciarGoogle();
 
     @Autowired
@@ -117,6 +120,17 @@ class GoogleCalendarTest extends PruebaIntegracion {
             } else {
                 responder(intercambio, 200, "{\"id\":\"evento-" + EVENTOS.incrementAndGet() + "\"}");
             }
+        } else if (ruta.startsWith("/api/calendars/primary/events/") && metodo.equals("GET")) {
+            String lectura = LECTURAS.getOrDefault(ruta.substring(ruta.lastIndexOf('/') + 1), "{}");
+            responder(intercambio, lectura.equals("404") ? 404 : lectura.equals("500") ? 500 : 200,
+                    lectura.matches("\\d+") ? "{}" : lectura);
+        } else if (ruta.equals("/api/calendars/es.cl#holiday@group.v.calendar.google.com/events")) {
+            responder(intercambio, FALLAR_EVENTOS.get() ? 500 : 200, """
+                    {"items":[
+                      {"summary":"Navidad","start":{"date":"2026-12-25"},"end":{"date":"2026-12-26"}},
+                      {"summary":"Navidad","start":{"date":"2026-12-25"},"end":{"date":"2026-12-26"}},
+                      {"summary":"Hora especial","start":{"dateTime":"2026-12-24T10:00:00-03:00"}}
+                    ]}""");
         } else if (ruta.startsWith("/api/calendars/primary/events/")) {
             boolean perdido = ruta.endsWith("/evento-perdido");
             boolean caido = ruta.endsWith("/evento-caido");
@@ -138,6 +152,7 @@ class GoogleCalendarTest extends PruebaIntegracion {
     void reiniciar() {
         RECIBIDAS.clear();
         FALLAR_EVENTOS.set(false);
+        LECTURAS.clear();
     }
 
     private String estadoDeAutorizacion(Usuario evaluador) throws Exception {
@@ -266,6 +281,86 @@ class GoogleCalendarTest extends PruebaIntegracion {
         entrevistaRepository.findById(terceraEntrevista.longValue()).orElseThrow().setGoogleEventId("evento-caido");
         mvc.perform(como(evaluador, patch("/solicitudes/" + tercera + "/estado")).contentType(MediaType.APPLICATION_JSON)
                 .content(json(Map.of("estado", "CANCELADO", "motivo", "Desiste")))).andExpect(status().isOk());
+    }
+
+    /** Agenda una entrevista en una solicitud nueva del evaluador y devuelve la entrevista guardada. */
+    private Entrevista agendarNueva(Usuario evaluador, Instant inicio) throws Exception {
+        Long solicitud = crearSolicitud(analista(), evaluador);
+        Number id = leer(mvc.perform(como(evaluador, post("/solicitudes/" + solicitud + "/entrevistas"))
+                .contentType(MediaType.APPLICATION_JSON).content(entrevista(inicio)))
+                .andExpect(status().isCreated()).andReturn(), "$.entrevistas[0].id");
+        return entrevistaRepository.findById(id.longValue()).orElseThrow();
+    }
+
+    private static String movido(Instant inicio, Instant fin) {
+        return "{\"status\":\"confirmed\",\"start\":{\"dateTime\":\"" + inicio + "\"},\"end\":{\"dateTime\":\"" + fin + "\"}}";
+    }
+
+    @Test
+    void aplicaEnAquaChileLoQueSeBorroOMovioDesdeGoogle() throws Exception {
+        Usuario evaluador = evaluadorConectado();
+        Entrevista borrada = agendarNueva(evaluador, manana(8));
+        Entrevista cancelada = agendarNueva(evaluador, manana(9));
+        Entrevista movida = agendarNueva(evaluador, manana(10));
+        Entrevista alPasado = agendarNueva(evaluador, manana(11));
+        Entrevista cruzada = agendarNueva(evaluador, manana(12));
+        Entrevista diaCompleto = agendarNueva(evaluador, manana(13));
+        Entrevista conError = agendarNueva(evaluador, manana(14));
+        Instant inicioCruzada = cruzada.getInicio();
+
+        LECTURAS.put(borrada.getGoogleEventId(), "404");
+        LECTURAS.put(cancelada.getGoogleEventId(), "{\"status\":\"cancelled\"}");
+        LECTURAS.put(movida.getGoogleEventId(), movido(manana(16), manana(17)));
+        LECTURAS.put(alPasado.getGoogleEventId(), movido(Instant.now().minus(2, ChronoUnit.HOURS), Instant.now().minus(1, ChronoUnit.HOURS)));
+        LECTURAS.put(cruzada.getGoogleEventId(), movido(manana(16), manana(17)));
+        LECTURAS.put(diaCompleto.getGoogleEventId(), "{\"status\":\"confirmed\",\"start\":{\"date\":\"2026-12-25\"},\"end\":{\"date\":\"2026-12-26\"}}");
+        LECTURAS.put(conError.getGoogleEventId(), "500");
+
+        mvc.perform(como(evaluador, post("/google/calendar/sincronizacion")))
+                .andExpect(jsonPath("$.canceladas").value(2))
+                .andExpect(jsonPath("$.reprogramadas").value(1));
+
+        assertThat(borrada.getEstado()).isEqualTo(EstadoEntrevista.CANCELADA);
+        assertThat(borrada.getGoogleEventId()).isNull();
+        assertThat(cancelada.getEstado()).isEqualTo(EstadoEntrevista.CANCELADA);
+        assertThat(movida.getInicio()).isEqualTo(manana(16));
+        assertThat(movida.getFin()).isEqualTo(manana(17));
+        // Hora no valida o cruzada: se mantiene la de AquaChile y se corrige el evento en Google
+        assertThat(alPasado.getInicio()).isEqualTo(manana(11));
+        assertThat(cruzada.getInicio()).isEqualTo(inicioCruzada);
+        assertThat(RECIBIDAS).contains("PUT /api/calendars/primary/events/" + cruzada.getGoogleEventId());
+        // Sin datos claros no se toca nada
+        assertThat(diaCompleto.getEstado()).isEqualTo(EstadoEntrevista.AGENDADA);
+        assertThat(conError.getEstado()).isEqualTo(EstadoEntrevista.AGENDADA);
+
+        // La solicitud con la entrevista cancelada queda en el historial y se puede volver a agendar
+        Long solicitud = borrada.getSolicitud().getId();
+        mvc.perform(como(evaluador, get("/solicitudes/" + solicitud)))
+                .andExpect(jsonPath("$.historial[*].comentario", org.hamcrest.Matchers.hasItem(containsString("se eliminó el evento desde Google Calendar"))));
+        mvc.perform(como(evaluador, post("/solicitudes/" + solicitud + "/entrevistas"))
+                .contentType(MediaType.APPLICATION_JSON).content(entrevista(manana(20)))).andExpect(status().isCreated());
+    }
+
+    @Test
+    void muestraLosFeriadosDeGoogle() throws Exception {
+        String desde = "2026-12-01T00:00:00Z";
+        String hasta = "2027-01-01T00:00:00Z";
+        Usuario sinConectar = evaluador();
+        mvc.perform(como(sinConectar, get("/google/calendar/feriados").param("desde", desde).param("hasta", hasta)))
+                .andExpect(jsonPath("$.length()").value(0));
+
+        Usuario evaluador = evaluadorConectado();
+        mvc.perform(como(evaluador, get("/google/calendar/feriados").param("desde", desde).param("hasta", hasta)))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].fecha").value("2026-12-25"))
+                .andExpect(jsonPath("$[0].nombre").value("Navidad"));
+        FALLAR_EVENTOS.set(true);
+        mvc.perform(como(evaluador, get("/google/calendar/feriados").param("desde", desde).param("hasta", hasta)))
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(como(evaluador, get("/google/calendar/feriados").param("desde", hasta).param("hasta", desde)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(como(analista(), get("/google/calendar/feriados").param("desde", desde).param("hasta", hasta)))
+                .andExpect(status().isForbidden());
     }
 
     @Test

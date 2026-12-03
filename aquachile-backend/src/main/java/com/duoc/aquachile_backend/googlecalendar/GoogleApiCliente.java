@@ -109,6 +109,36 @@ public class GoogleApiCliente {
         }
     }
 
+    /** Lee un evento del calendario principal. Devuelve null si ya no existe (lo borraron desde Google). */
+    public Map<String, Object> leerEvento(String accessToken, String eventoId) {
+        try {
+            return http.get()
+                    .uri(config.getApiUrl() + "/calendars/primary/events/{id}", eventoId)
+                    .headers(h -> h.setBearerAuth(accessToken))
+                    .retrieve()
+                    .body(MAPA);
+        } catch (RestClientResponseException e) {
+            if (yaNoExiste(e)) {
+                return null;
+            }
+            throw e;
+        }
+    }
+
+    /** Eventos de un calendario (por ejemplo el de feriados) dentro del rango [desde, hasta). */
+    @SuppressWarnings("unchecked")
+    public java.util.List<Map<String, Object>> listarEventos(String accessToken, String calendarioId,
+                                                             java.time.Instant desde, java.time.Instant hasta) {
+        Map<String, Object> respuesta = http.get()
+                .uri(config.getApiUrl() + "/calendars/{calendario}/events?singleEvents=true&orderBy=startTime"
+                        + "&maxResults=100&timeMin={desde}&timeMax={hasta}", calendarioId, desde.toString(), hasta.toString())
+                .headers(h -> h.setBearerAuth(accessToken))
+                .retrieve()
+                .body(MAPA);
+        Object items = respuesta != null ? respuesta.get("items") : null;
+        return items instanceof java.util.List<?> lista ? (java.util.List<Map<String, Object>>) lista : java.util.List.of();
+    }
+
     /** Borra el evento; si ya no existe no es un error. */
     public void eliminarEvento(String accessToken, String eventoId) {
         try {

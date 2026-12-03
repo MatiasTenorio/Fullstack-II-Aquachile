@@ -129,3 +129,17 @@
   color: #1b2f4b;
   font-weight: 700;
 }
+
+/* Feriados de Chile (desde Google Calendar) */
+.calendario-dia.feriado {
+  background-color: #f1f3f5;
+}
+
+.calendario-feriado {
+  color: #6c757d;
+  font-size: 0.68rem;
+  font-style: italic;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

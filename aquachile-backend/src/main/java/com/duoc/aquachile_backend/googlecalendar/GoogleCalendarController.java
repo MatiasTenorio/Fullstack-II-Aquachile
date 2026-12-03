@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class GoogleCalendarController {
 
     private final GoogleCalendarService calendarService;
+    private final com.duoc.aquachile_backend.entrevista.EntrevistaService entrevistaService;
 
     @Operation(summary = "Ver si la cuenta de Google del evaluador está conectada")
 
@@ -60,11 +61,25 @@ public class GoogleCalendarController {
     }
 
     /** El calendario lo llama al abrirse: copia las entrevistas que aun no estan en Google Calendar. */
-    @Operation(summary = "Copiar a Google Calendar las entrevistas agendadas que aún no están allá")
+    @Operation(summary = "Sincronizar con Google Calendar: copia las entrevistas pendientes y aplica las borradas o movidas en Google")
     @PostMapping("/sincronizacion")
     @PreAuthorize(Permisos.SOLO_EVALUADOR)
     public SincronizacionResponse sincronizar(@AuthenticationPrincipal Jwt jwt) {
-        return calendarService.sincronizarPendientes(UsuarioActual.from(jwt).id());
+        return entrevistaService.sincronizarConGoogle(UsuarioActual.from(jwt));
+    }
+
+    /** Feriados de Chile en el rango, para marcarlos en el calendario. Vacio si la cuenta no esta conectada. */
+    @Operation(summary = "Feriados de Chile (desde el calendario público de Google)")
+    @GetMapping("/feriados")
+    @PreAuthorize(Permisos.SOLO_EVALUADOR)
+    public java.util.List<FeriadoResponse> feriados(@RequestParam java.time.Instant desde,
+                                                    @RequestParam java.time.Instant hasta,
+                                                    @AuthenticationPrincipal Jwt jwt) {
+        if (!hasta.isAfter(desde) || java.time.Duration.between(desde, hasta).toDays() > 62) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "El rango de fechas no es valido");
+        }
+        return calendarService.feriados(UsuarioActual.from(jwt), desde, hasta);
     }
 
     @Operation(summary = "Desconectar la cuenta de Google")
