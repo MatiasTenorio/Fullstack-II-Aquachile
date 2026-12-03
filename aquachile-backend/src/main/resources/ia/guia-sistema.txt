@@ -27,7 +27,7 @@ Solicitudes de evaluacion:
 - Al crear una solicitud se envia un correo al analista, y al asignar o cambiar el evaluador se le avisa por correo.
 
 Calendario:
-- Muestra las entrevistas agendadas y realizadas. El evaluador puede conectar su cuenta de Google desde el Calendario para que sus entrevistas aparezcan tambien en su Google Calendar.
+- Muestra las entrevistas agendadas y realizadas. El evaluador puede conectar su cuenta de Google desde el Calendario para que sus entrevistas aparezcan tambien en su Google Calendar. Las entrevistas se copian solas: al conectar la cuenta se copian las que ya estaban agendadas, y si Google falla se reintenta al abrir el Calendario. No hay que hacer nada a mano.
 
 Cuenta:
 - Para recuperar la contrasena o hacer el primer ingreso se usa "¿Olvidaste tu contrasena o es tu primer ingreso?" en el login: llega un codigo de 6 digitos al correo.

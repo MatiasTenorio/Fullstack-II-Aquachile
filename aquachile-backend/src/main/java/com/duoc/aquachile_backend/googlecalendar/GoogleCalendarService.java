@@ -6,6 +6,8 @@ import com.duoc.aquachile_backend.auth.Usuario;
 import com.duoc.aquachile_backend.auth.UsuarioActual;
 import com.duoc.aquachile_backend.auth.UsuarioRepository;
 import com.duoc.aquachile_backend.entrevista.Entrevista;
+import com.duoc.aquachile_backend.entrevista.EntrevistaRepository;
+import com.duoc.aquachile_backend.entrevista.EstadoEntrevista;
 import com.duoc.aquachile_backend.solicitud.Solicitud;
 import java.time.Duration;
 import java.time.Instant;
@@ -33,6 +35,7 @@ import org.springframework.web.util.UriComponentsBuilder;
  * Conexion de cada evaluador con su Google Calendar.
  * La base de datos manda: la entrevista siempre se guarda en el sistema y despues se copia a Google.
  * Si Google falla o el evaluador no conecto su cuenta, la entrevista queda igual y solo no aparece en Google.
+ * Las pendientes se copian solas al conectar la cuenta y cada vez que el evaluador abre el calendario.
  */
 @Slf4j
 @Service
@@ -50,6 +53,7 @@ public class GoogleCalendarService {
     private final JwtEncoder jwtEncoder;
     private final JwtDecoder jwtDecoder;
     private final RegistroAcciones registro;
+    private final EntrevistaRepository entrevistaRepository;
 
     /** Tokens de acceso vigentes por usuario, para no pedir uno nuevo a Google en cada operacion. */
     private final Map<Long, TokenEnMemoria> tokens = new ConcurrentHashMap<>();
@@ -134,6 +138,8 @@ public class GoogleCalendarService {
             registro.registrar(usuario.getId(), TipoAccion.GOOGLE_CONECTADO, "Conectó su cuenta de Google Calendar"
                     + (conexion.getGoogleEmail() != null ? " (" + conexion.getGoogleEmail() + ")" : ""), null, null);
             recordar(usuario.getId(), recibidos);
+            // Las entrevistas que ya tenia agendadas se copian de inmediato
+            sincronizarPendientes(usuario.getId());
             return destino("conectado");
         } catch (JwtException e) {
             log.warn("Estado de autorizacion de Google invalido o vencido: {}", e.getMessage());
@@ -159,6 +165,32 @@ public class GoogleCalendarService {
                     + (conexion.getGoogleEmail() != null ? " (" + conexion.getGoogleEmail() + ")" : ""));
         });
         return new GoogleCalendarEstadoResponse(config.isListo(), false, null);
+    }
+
+    /**
+     * Copia a Google Calendar las entrevistas agendadas y futuras del evaluador que aun no estan alla
+     * (se agendaron antes de conectar la cuenta o Google fallo en ese momento). Devuelve cuantas quedaron
+     * en Google y cuantas siguen pendientes. Nunca lanza errores de Google.
+     */
+    @Transactional
+    public SincronizacionResponse sincronizarPendientes(Long usuarioId) {
+        if (!estaConectado(usuarioId)) {
+            return new SincronizacionResponse(0, 0);
+        }
+        int copiadas = 0;
+        int pendientes = 0;
+        for (Entrevista entrevista : entrevistaRepository.buscarSinGoogle(usuarioId, EstadoEntrevista.AGENDADA, Instant.now())) {
+            sincronizar(entrevista, entrevista.getSolicitud().getResponsable());
+            if (entrevista.getGoogleEventId() != null) {
+                copiadas++;
+            } else {
+                pendientes++;
+            }
+        }
+        if (copiadas > 0) {
+            log.info("Se copiaron {} entrevistas pendientes a Google Calendar del usuario {}", copiadas, usuarioId);
+        }
+        return new SincronizacionResponse(copiadas, pendientes);
     }
 
     public boolean estaConectado(Long usuarioId) {

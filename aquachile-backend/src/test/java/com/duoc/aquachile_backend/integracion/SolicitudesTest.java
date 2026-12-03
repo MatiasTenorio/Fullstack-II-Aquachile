@@ -265,10 +265,6 @@ class SolicitudesTest extends PruebaIntegracion {
                         .content(entrevista(manana(12), "ONLINE", null)))
                 .andExpect(status().isNotFound());
 
-        // Google Calendar no esta conectado
-        mvc.perform(como(evaluador, post("/solicitudes/" + id + "/entrevistas/" + entrevistaId + "/google")))
-                .andExpect(status().isConflict());
-
         // Agenda del calendario (rango valido, invertido y demasiado largo)
         String desde = Instant.now().toString();
         String hasta = Instant.now().plus(7, ChronoUnit.DAYS).toString();

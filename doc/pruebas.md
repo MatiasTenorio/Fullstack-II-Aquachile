@@ -5,7 +5,7 @@ El proyecto exige al menos **85 % de cobertura en el backend y en el frontend po
 | Capa | Herramientas | Pruebas | Cobertura de líneas |
 |---|---|---|---|
 | Backend (Spring Boot) | JUnit 5, Spring Boot Test, MockMvc, Mockito, AssertJ, JaCoCo | 76 | 94,2 % |
-| Frontend (React) | Vitest, React Testing Library, user-event, cobertura V8 | 170 | 91,8 % |
+| Frontend (React) | Vitest, React Testing Library, user-event, cobertura V8 | 172 | 91,8 % |
 
 Medición del 30-11-2026.
 
@@ -52,7 +52,7 @@ Cada prueba corre dentro de una transacción que se deshace al terminar, así qu
 | `auth` (todo) | 229 / 231 | 99,1 % |
 | `candidatos` | 89 / 90 | 98,9 % |
 | `entrevista` | 114 / 114 | 100,0 % |
-| `googlecalendar` | 247 / 258 | 95,7 % |
+| `googlecalendar` | 263 / 274 | 96,0 % |
 | `ia` | 457 / 464 | 98,5 % |
 | `notificaciones` | 48 / 52 | 92,3 % |
 | `ofertas` | 107 / 107 | 100,0 % |

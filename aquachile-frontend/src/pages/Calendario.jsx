@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/api';
@@ -13,7 +13,7 @@ const MAX_EVENTOS_POR_DIA = 3;
 
 // Mensaje que se muestra al volver desde la página de autorización de Google (?google=...)
 const RESULTADO_GOOGLE = {
-  conectado: { tipo: 'success', texto: 'Tu cuenta de Google quedó conectada. Las entrevistas que agendes aparecerán también en tu Google Calendar.' },
+  conectado: { tipo: 'success', texto: 'Tu cuenta de Google quedó conectada. Tus entrevistas agendadas, y las que agendes desde ahora, aparecerán también en tu Google Calendar.' },
   cancelado: { tipo: 'warning', texto: 'No se conectó la cuenta de Google porque la autorización fue cancelada.' },
   error: { tipo: 'warning', texto: 'No se pudo conectar la cuenta de Google. Intenta nuevamente.' },
 };
@@ -144,6 +144,21 @@ function Calendario() {
       });
   }, [api, esEvaluador]);
 
+  // Al abrir el calendario con Google conectado, se copian solas las entrevistas que aún no están allá
+  // (agendadas antes de conectar o cuando Google falló). Se hace una vez por visita.
+  const sincronizado = useRef(false);
+  useEffect(() => {
+    if (!google?.conectado || sincronizado.current) return;
+    sincronizado.current = true;
+    api('/google/calendar/sincronizacion', { method: 'POST' })
+      .then((resultado) => {
+        if (resultado?.copiadas > 0) cargarEntrevistas();
+      })
+      .catch(() => {
+        // si falla, se reintentará la próxima vez que se abra el calendario
+      });
+  }, [api, google, cargarEntrevistas]);
+
   useEffect(() => {
     cargarEntrevistas();
   }, [cargarEntrevistas]);
@@ -198,21 +213,6 @@ function Calendario() {
     }
   };
 
-  // Reintenta copiar a Google Calendar una entrevista agendada que no quedó sincronizada
-  const enviarAGoogle = async (entrevista) => {
-    setAviso(null);
-    setOcupadoGoogle(true);
-    try {
-      await api(`/solicitudes/${entrevista.solicitudId}/entrevistas/${entrevista.id}/google`, { method: 'POST' });
-      setAviso({ tipo: 'success', texto: 'Entrevista enviada a Google Calendar.' });
-      await cargarEntrevistas();
-    } catch (e) {
-      setAviso({ tipo: 'warning', texto: e instanceof ApiError ? e.message : 'No se pudo enviar a Google Calendar.' });
-    } finally {
-      setOcupadoGoogle(false);
-    }
-  };
-
   const hoy = claveDia(new Date());
   const entrevistasDelDia = porDia[seleccionado] ?? [];
   const fechaSeleccionada = new Date(`${seleccionado}T00:00:00`);
@@ -240,7 +240,7 @@ function Calendario() {
             <>
               <span>
                 Google Calendar conectado{google.googleEmail && <> como <strong>{google.googleEmail}</strong></>}.
-                Las entrevistas que agendes se copian a ese calendario.
+                Tus entrevistas agendadas se copian solas a ese calendario.
               </span>
               <button type="button" className="btn btn-sm btn-outline-secondary ms-auto" disabled={ocupadoGoogle} onClick={desconectarGoogle}>
                 Desconectar
@@ -354,10 +354,8 @@ function Calendario() {
                   <div className="text-muted"><i className="bi bi-google" aria-hidden="true"></i> En Google Calendar</div>
                 )}
                 {esEvaluador && google?.conectado && !e.enGoogleCalendar && e.estado === 'AGENDADA' && (
-                  <div>
-                    <button type="button" className="btn btn-link btn-sm p-0" disabled={ocupadoGoogle} onClick={() => enviarAGoogle(e)}>
-                      Enviar a Google Calendar
-                    </button>
+                  <div className="text-muted small">
+                    Aún no está en Google Calendar. Se volverá a intentar al abrir el calendario.
                   </div>
                 )}
                 <Link to={`/solicitudes/${e.solicitudId}`}>Ver solicitud</Link>

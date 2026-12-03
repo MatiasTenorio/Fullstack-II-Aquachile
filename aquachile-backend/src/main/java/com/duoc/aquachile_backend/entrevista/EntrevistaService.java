@@ -99,24 +99,6 @@ public class EntrevistaService {
         return solicitudService.aResponse(solicitud);
     }
 
-    /** Reintenta copiar a Google Calendar una entrevista agendada que no quedo sincronizada. */
-    @Transactional
-    public SolicitudResponse enviarAGoogle(Long solicitudId, Long entrevistaId, UsuarioActual actual) {
-        Solicitud solicitud = solicitudService.buscarEntidad(solicitudId);
-        solicitudService.verificarAcceso(solicitud, actual);
-        Entrevista entrevista = buscarAgendada(solicitudId, entrevistaId);
-        if (!googleCalendar.estaConectado(actual.id())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Conecta tu cuenta de Google en el calendario para enviar la entrevista");
-        }
-        googleCalendar.sincronizar(entrevista, solicitud.getResponsable());
-        if (entrevista.getGoogleEventId() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "No se pudo crear el evento en Google Calendar. Intenta nuevamente mas tarde.");
-        }
-        return solicitudService.aResponse(solicitud);
-    }
-
     /**
      * Entrevistas agendadas o realizadas dentro del rango, para el calendario.
      * El evaluador recibe solo las de sus solicitudes; el analista, las de todos.

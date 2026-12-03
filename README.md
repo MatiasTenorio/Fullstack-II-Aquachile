@@ -186,7 +186,6 @@ Si se agrega un cargo o se cambia el texto de un estado, se edita solo este arch
 | Analista de Reclutamiento | Ver, cambiar estado y subir informe |
 | Profesional Evaluador | Igual, pero solo ve las solicitudes asignadas a él o sin asignar |
 | Administrador | Ver, cambiar estado y subir informe |
-| Jefatura | Solo consultar |
 
 El frontend oculta los botones según el rol, pero quien decide es el backend, que rechaza las acciones no permitidas.
 

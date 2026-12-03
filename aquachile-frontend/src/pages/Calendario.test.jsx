@@ -23,6 +23,7 @@ const solicitudes = [
 
 // Estado de Google Calendar que devuelve el backend simulado; cada prueba lo puede cambiar.
 let estadoGoogle;
+let sincronizacion;
 
 function renderPagina(ruta = '/calendario') {
   return render(
@@ -38,11 +39,13 @@ describe('Calendario', () => {
     auth.usuarioActual = { rol: 'PROFESIONAL_EVALUADOR' };
     auth.api.mockReset();
     estadoGoogle = { habilitado: false, conectado: false, googleEmail: null };
+    sincronizacion = { copiadas: 0, pendientes: 0 };
     redirigir.mockReset();
     auth.api.mockImplementation(async (ruta, opciones) => {
       if (ruta === '/google/calendar/estado') return estadoGoogle;
       if (ruta === '/google/calendar/autorizacion') return { url: 'https://accounts.google.com/o/oauth2/v2/auth?x=1' };
       if (ruta === '/google/calendar/conexion') return { habilitado: true, conectado: false, googleEmail: null };
+      if (ruta === '/google/calendar/sincronizacion') return sincronizacion;
       if (opciones?.method === 'POST') return {};
       return ruta.startsWith('/entrevistas') ? [entrevista] : solicitudes;
     });
@@ -155,17 +158,39 @@ describe('Calendario', () => {
     expect(await screen.findByRole('button', { name: 'Conectar Google Calendar' })).toBeInTheDocument();
   });
 
-  it('ofrece enviar a Google una entrevista agendada que no está sincronizada', async () => {
+  it('copia sola a Google las entrevistas pendientes al abrir el calendario', async () => {
     // Calendario
-    // Con la cuenta conectada y enGoogleCalendar=false aparece "Enviar a Google Calendar" y envía POST .../google
+    // Con la cuenta conectada se llama una vez a la sincronización; si copió alguna, se recarga la agenda
     estadoGoogle = { habilitado: true, conectado: true, googleEmail: 'evaluador.demo@gmail.test' };
+    sincronizacion = { copiadas: 1, pendientes: 0 };
+    renderPagina();
+    await screen.findByText(/15:00 Ana Pérez/);
+    await vi.waitFor(() => {
+      expect(auth.api).toHaveBeenCalledWith('/google/calendar/sincronizacion', { method: 'POST' });
+      expect(auth.api.mock.calls.filter(([ruta]) => ruta.startsWith('/entrevistas')).length).toBeGreaterThan(1);
+    });
+    expect(auth.api.mock.calls.filter(([ruta]) => ruta === '/google/calendar/sincronizacion')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Enviar a Google Calendar' })).not.toBeInTheDocument();
+  });
+
+  it('indica cuando una entrevista aún no pudo copiarse y tolera que la sincronización falle', async () => {
+    // Calendario
+    estadoGoogle = { habilitado: true, conectado: true, googleEmail: 'evaluador.demo@gmail.test' };
+    sincronizacion = Promise.reject(new Error('red'));
+    sincronizacion.catch(() => {});
     const user = userEvent.setup();
     renderPagina();
     await screen.findByText(/15:00 Ana Pérez/);
     await user.click(screen.getByRole('button', { name: /^19 de noviembre/ }));
-    await user.click(await screen.findByRole('button', { name: 'Enviar a Google Calendar' }));
-    expect(auth.api).toHaveBeenCalledWith('/solicitudes/5/entrevistas/9/google', { method: 'POST' });
-    expect(await screen.findByText('Entrevista enviada a Google Calendar.')).toBeInTheDocument();
+    expect(await screen.findByText(/Aún no está en Google Calendar/)).toBeInTheDocument();
+  });
+
+  it('no sincroniza si Google no está conectado', async () => {
+    // Calendario
+    estadoGoogle = { habilitado: true, conectado: false, googleEmail: null };
+    renderPagina();
+    await screen.findByRole('button', { name: 'Conectar Google Calendar' });
+    expect(auth.api).not.toHaveBeenCalledWith('/google/calendar/sincronizacion', expect.anything());
   });
 
   it('muestra al analista el evaluador de cada entrevista y no le deja agendar', async () => {

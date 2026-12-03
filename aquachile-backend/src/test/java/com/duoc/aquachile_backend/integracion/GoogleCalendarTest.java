@@ -182,7 +182,18 @@ class GoogleCalendarTest extends PruebaIntegracion {
         callback("code=abc&state=no-es-un-token", "error");
         callback("code=abc&state=" + token(evaluador).substring(7), "error");   // un token de sesion no sirve
         callback("code=sin-refresh&state=" + estado, "error");
+
+        // Entrevista agendada antes de conectar: no llega a Google, pero se copia sola al conectar
+        Long solicitud = crearSolicitud(analista(), evaluador);
+        Number entrevistaId = leer(mvc.perform(como(evaluador, post("/solicitudes/" + solicitud + "/entrevistas"))
+                        .contentType(MediaType.APPLICATION_JSON).content(entrevista(manana(9))))
+                .andExpect(jsonPath("$.entrevistas[0].enGoogleCalendar").value(false))
+                .andReturn(), "$.entrevistas[0].id");
+        mvc.perform(como(evaluador, post("/google/calendar/sincronizacion")))
+                .andExpect(jsonPath("$.copiadas").value(0));
         callback("code=abc&state=" + estado, "conectado");
+        assertThat(entrevistaRepository.findById(entrevistaId.longValue()).orElseThrow().getGoogleEventId()).isNotNull();
+        assertThat(RECIBIDAS).contains("POST /api/calendars/primary/events");
 
         mvc.perform(como(evaluador, get("/google/calendar/estado")))
                 .andExpect(jsonPath("$.conectado").value(true))
@@ -216,8 +227,8 @@ class GoogleCalendarTest extends PruebaIntegracion {
         // Si el evento ya no existe en Google, se crea uno nuevo
         Entrevista guardada = entrevistaRepository.findById(entrevistaId.longValue()).orElseThrow();
         guardada.setGoogleEventId("evento-perdido");
-        mvc.perform(como(evaluador, post("/solicitudes/" + id + "/entrevistas/" + entrevistaId + "/google")))
-                .andExpect(status().isOk());
+        mvc.perform(como(evaluador, put("/solicitudes/" + id + "/entrevistas/" + entrevistaId))
+                .contentType(MediaType.APPLICATION_JSON).content(entrevista(manana(10)))).andExpect(status().isOk());
         assertThat(guardada.getGoogleEventId()).isNotEqualTo("evento-perdido");
 
         // Si Google falla al actualizar, la entrevista se guarda igual
@@ -225,14 +236,18 @@ class GoogleCalendarTest extends PruebaIntegracion {
         mvc.perform(como(evaluador, put("/solicitudes/" + id + "/entrevistas/" + entrevistaId))
                 .contentType(MediaType.APPLICATION_JSON).content(entrevista(manana(11)))).andExpect(status().isOk());
 
-        // Reintento manual cuando Google no crea el evento
+        // Reintento automatico al abrir el calendario cuando Google no creo el evento
         guardada.setGoogleEventId(null);
         FALLAR_EVENTOS.set(true);
-        mvc.perform(como(evaluador, post("/solicitudes/" + id + "/entrevistas/" + entrevistaId + "/google")))
-                .andExpect(status().isBadGateway());
+        mvc.perform(como(evaluador, post("/google/calendar/sincronizacion")))
+                .andExpect(jsonPath("$.copiadas").value(0))
+                .andExpect(jsonPath("$.pendientes").value(1));
         FALLAR_EVENTOS.set(false);
-        mvc.perform(como(evaluador, post("/solicitudes/" + id + "/entrevistas/" + entrevistaId + "/google")))
-                .andExpect(jsonPath("$.entrevistas[0].enGoogleCalendar").value(true));
+        mvc.perform(como(evaluador, post("/google/calendar/sincronizacion")))
+                .andExpect(jsonPath("$.copiadas").value(1))
+                .andExpect(jsonPath("$.pendientes").value(0));
+        assertThat(guardada.getGoogleEventId()).isNotNull();
+        mvc.perform(como(analista(), post("/google/calendar/sincronizacion"))).andExpect(status().isForbidden());
 
         // Al pausar se borra el evento; un evento que ya no existe en Google tampoco es un error
         mvc.perform(como(evaluador, patch("/solicitudes/" + id + "/estado")).contentType(MediaType.APPLICATION_JSON)

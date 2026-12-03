@@ -50,15 +50,6 @@ public class EntrevistaController {
         return entrevistaService.reprogramar(solicitudId, entrevistaId, request, UsuarioActual.from(jwt));
     }
 
-    /** Envia a Google Calendar una entrevista agendada que no quedo sincronizada. */
-    @Operation(summary = "Reintentar copiar la entrevista a Google Calendar")
-    @PostMapping("/{entrevistaId}/google")
-    public SolicitudResponse enviarAGoogle(@PathVariable Long solicitudId,
-                                           @PathVariable Long entrevistaId,
-                                           @AuthenticationPrincipal Jwt jwt) {
-        return entrevistaService.enviarAGoogle(solicitudId, entrevistaId, UsuarioActual.from(jwt));
-    }
-
     @Operation(summary = "Marcar la entrevista como realizada")
 
     @PatchMapping("/{entrevistaId}/realizada")

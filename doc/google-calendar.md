@@ -55,7 +55,7 @@ Para probar, agenda una entrevista y revisa que aparezca en Google Calendar con 
 ## Qué conviene saber
 
 - **El permiso vence a los 7 días.** Mientras la app de Google Cloud esté en modo *Prueba*, Google caduca la conexión una semana después. Cuando pasa, el sistema lo detecta, quita la conexión y el evaluador vuelve a ver el botón "Conectar Google Calendar". Antes de una demostración conviene reconectar.
-- **Entrevistas que no quedaron en Google.** Si una entrevista se agendó sin la cuenta conectada o Google falló, en el Calendario aparece el enlace "Enviar a Google Calendar" en el detalle del día.
+- **Entrevistas que no quedaron en Google se copian solas.** Al conectar la cuenta se copian de inmediato las entrevistas agendadas que aún no terminan. Si Google falló al agendar o reprogramar, se reintenta automáticamente cada vez que el evaluador abre el Calendario (`POST /google/calendar/sincronizacion`). Mientras tanto, el detalle del día indica "Aún no está en Google Calendar".
 - **Desconectar.** El botón "Desconectar" quita el permiso. Los eventos que ya estaban en Google Calendar no se borran.
 - **No se invita al candidato.** El evento queda solo en el calendario del evaluador; los correos de los candidatos son ficticios.
 - **El permiso se guarda cifrado** en la tabla `google_conexiones`. La clave de cifrado sale de `JWT_SECRET`: si ese secreto cambia, todos deben reconectar.

@@ -59,6 +59,14 @@ public class GoogleCalendarController {
         return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(destino)).build();
     }
 
+    /** El calendario lo llama al abrirse: copia las entrevistas que aun no estan en Google Calendar. */
+    @Operation(summary = "Copiar a Google Calendar las entrevistas agendadas que aún no están allá")
+    @PostMapping("/sincronizacion")
+    @PreAuthorize(Permisos.SOLO_EVALUADOR)
+    public SincronizacionResponse sincronizar(@AuthenticationPrincipal Jwt jwt) {
+        return calendarService.sincronizarPendientes(UsuarioActual.from(jwt).id());
+    }
+
     @Operation(summary = "Desconectar la cuenta de Google")
 
     @DeleteMapping("/conexion")
