@@ -242,26 +242,20 @@ class OfertasYPostulacionesTest extends PruebaIntegracion {
 
         mvc.perform(como(analista, get("/ia/estado")))
                 .andExpect(jsonPath("$.disponible").value(true))
-                .andExpect(jsonPath("$.modelo").value("modelo-de-prueba"));
-        mvc.perform(como(analista, get("/postulaciones/" + postulacionId + "/analisis-ia"))).andExpect(status().isNoContent());
+                .andExpect(jsonPath("$.modelo").value("modelo-de-prueba"))
+                .andExpect(jsonPath("$.uso.nivel").value("NORMAL"));
         mvc.perform(como(analista, post("/postulaciones/" + postulacionId + "/analisis-ia/vista-previa"))
                         .contentType(MediaType.APPLICATION_JSON).content(cuerpo))
                 .andExpect(jsonPath("$.textoEnviado").value(not(org.hamcrest.Matchers.containsString("valentina@correo.test"))));
         mvc.perform(como(analista, post("/postulaciones/" + postulacionId + "/analisis-ia"))
                         .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("textoCv", ""))))
                 .andExpect(status().isBadRequest());
-        Number analisisId = leer(mvc.perform(como(analista, post("/postulaciones/" + postulacionId + "/analisis-ia"))
+        mvc.perform(como(analista, post("/postulaciones/" + postulacionId + "/analisis-ia"))
                         .contentType(MediaType.APPLICATION_JSON).content(cuerpo))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.resultado.puntaje").value(70))
-                .andExpect(jsonPath("$.revisado").value(false))
-                .andReturn(), "$.id");
-        mvc.perform(como(analista, get("/postulaciones/" + postulacionId + "/analisis-ia")))
-                .andExpect(jsonPath("$.id").value(analisisId));
-        mvc.perform(como(analista, post("/analisis-ia/" + analisisId + "/revision")).contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("conclusion", "DE_ACUERDO", "comentario", "Coincido"))))
-                .andExpect(jsonPath("$.revisado").value(true))
-                .andExpect(jsonPath("$.conclusion").value("DE_ACUERDO"));
+                .andExpect(jsonPath("$.modelo").value("modelo-de-prueba"))
+                .andExpect(jsonPath("$.id").doesNotExist());
         mvc.perform(como(evaluador, post("/postulaciones/" + postulacionId + "/analisis-ia"))
                         .contentType(MediaType.APPLICATION_JSON).content(cuerpo))
                 .andExpect(status().isForbidden());
@@ -269,14 +263,12 @@ class OfertasYPostulacionesTest extends PruebaIntegracion {
         // En una solicitud: analista y evaluador asignado
         Number solicitudId = leer(mvc.perform(como(analista, post("/postulaciones/" + postulacionId + "/solicitud"))
                 .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("responsableId", evaluador.getId())))).andReturn(), "$.id");
-        mvc.perform(como(evaluador, get("/solicitudes/" + solicitudId + "/analisis-ia"))).andExpect(status().isNoContent());
         mvc.perform(como(evaluador, post("/solicitudes/" + solicitudId + "/analisis-ia/vista-previa"))
                 .contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andExpect(status().isOk());
         mvc.perform(como(evaluador, post("/solicitudes/" + solicitudId + "/analisis-ia"))
                 .contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andExpect(status().isOk());
-        mvc.perform(como(evaluador, get("/solicitudes/" + solicitudId + "/analisis-ia")))
-                .andExpect(jsonPath("$.generadoPor").value("Evaluador de Prueba"));
-        mvc.perform(como(evaluador(), get("/solicitudes/" + solicitudId + "/analisis-ia"))).andExpect(status().isForbidden());
+        mvc.perform(como(evaluador(), post("/solicitudes/" + solicitudId + "/analisis-ia"))
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andExpect(status().isForbidden());
 
         // Asistente
         when(clienteIa.completar(any(), org.mockito.ArgumentMatchers.eq(false))).thenReturn("Tienes 1 postulacion por revisar.");

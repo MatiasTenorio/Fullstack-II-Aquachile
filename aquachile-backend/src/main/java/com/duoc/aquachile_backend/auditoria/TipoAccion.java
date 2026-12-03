@@ -33,6 +33,7 @@ public enum TipoAccion {
     POSTULACION_REABIERTA(Categoria.OFERTAS),
 
     IA_ANALISIS_GENERADO(Categoria.ASISTENTE_IA),
+    // Ya no se registra (la revision dejo de guardarse), pero el historial puede tener acciones antiguas de este tipo
     IA_ANALISIS_REVISADO(Categoria.ASISTENTE_IA),
 
     ENTREVISTA_AGENDADA(Categoria.ENTREVISTAS),

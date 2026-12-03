@@ -92,6 +92,25 @@ describe('AsistenteIa', () => {
     expect(mensaje.textContent).not.toMatch(/[`*#]/);
   });
 
+  it('actualiza el aviso de uso diario después de cada respuesta', async () => {
+    const user = userEvent.setup();
+    let consultas = 0;
+    auth.api.mockImplementation(async (ruta) => {
+      if (ruta !== '/ia/estado') return { respuesta: 'Listo.' };
+      consultas += 1;
+      return consultas === 1
+        ? { disponible: true, uso: { nivel: 'NORMAL', porcentaje: 50 } }
+        : { disponible: true, uso: { nivel: 'AGOTADO', porcentaje: 100, disponibleDesde: '2026-12-03T18:30:00Z' } };
+    });
+    renderAsistente();
+    await user.click(await screen.findByRole('button', { name: /asistente/i }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Pregunta para el asistente'), 'Hola{enter}');
+    expect(await screen.findByText(/Se agotó el uso gratuito de IA por hoy/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Pregunta para el asistente'), 'Otra');
+    expect(screen.getByRole('button', { name: 'Enviar pregunta' })).toBeDisabled();
+  });
+
   it('cierra el panel al seguir un enlace', async () => {
     const user = userEvent.setup();
     renderAsistente();

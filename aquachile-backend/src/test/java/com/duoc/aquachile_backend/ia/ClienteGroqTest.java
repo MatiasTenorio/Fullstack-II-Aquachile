@@ -16,6 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
 /** Cliente de Groq contra un servidor HTTP local que imita la API. */
 class ClienteGroqTest {
 
+    private final UsoIa uso = new UsoIa(200000);
+
     private static final String RESPUESTA = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hola\"}}]}";
 
     /** Levanta un servidor que responde siempre con el estado y cuerpo indicados y guarda lo recibido. */
@@ -36,7 +38,7 @@ class ClienteGroqTest {
 
     private ClienteGroq cliente(HttpServer servidor) {
         String url = "http://127.0.0.1:" + servidor.getAddress().getPort() + "/chat";
-        return new ClienteGroq(new IaConfig(true, "clave-secreta", "llama-prueba", url, 5, 12000));
+        return new ClienteGroq(new IaConfig(true, "clave-secreta", "llama-prueba", url, 5, 12000), uso);
     }
 
     @Test
@@ -103,7 +105,7 @@ class ClienteGroqTest {
         servidor.start();
         try {
             String url = "http://127.0.0.1:" + servidor.getAddress().getPort() + "/openai/v1/chat/completions";
-            ClienteGroq cliente = new ClienteGroq(new IaConfig(true, "clave", "llama-prueba", url, 5, 12000));
+            ClienteGroq cliente = new ClienteGroq(new IaConfig(true, "clave", "llama-prueba", url, 5, 12000), uso);
 
             assertThat(cliente.modelosDisponibles()).containsExactly("llama-3.1-8b-instant", "openai/gpt-oss-120b");
             assertThatThrownBy(() -> cliente.completar(List.of(MensajeIa.usuario("Hola")), false))
@@ -126,6 +128,104 @@ class ClienteGroqTest {
         intercambio.close();
     }
 
+    /** Servidor que responde siempre igual, con las cabeceras indicadas, y cuenta las peticiones. */
+    private HttpServer servidorCon(int estado, String cuerpo, java.util.Map<String, String> cabeceras,
+                                   java.util.concurrent.atomic.AtomicInteger peticiones) throws IOException {
+        HttpServer servidor = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        servidor.createContext("/chat", intercambio -> {
+            peticiones.incrementAndGet();
+            intercambio.getRequestBody().readAllBytes();
+            cabeceras.forEach((nombre, valor) -> intercambio.getResponseHeaders().add(nombre, valor));
+            intercambio.getResponseHeaders().add("Content-Type", "application/json");
+            byte[] bytes = cuerpo.getBytes(StandardCharsets.UTF_8);
+            intercambio.sendResponseHeaders(estado, bytes.length);
+            intercambio.getResponseBody().write(bytes);
+            intercambio.close();
+        });
+        servidor.start();
+        return servidor;
+    }
+
+    @Test
+    void registraLosTokensYLasConsultasDiariasQueInformaGroq() throws IOException {
+        String cuerpo = "{\"choices\":[{\"message\":{\"content\":\"Hola\"}}],\"usage\":{\"total_tokens\":1500}}";
+        HttpServer servidor = servidorCon(200, cuerpo,
+                java.util.Map.of("x-ratelimit-limit-requests", "1000", "x-ratelimit-remaining-requests", "150"),
+                new java.util.concurrent.atomic.AtomicInteger());
+        try {
+            cliente(servidor).completar(List.of(MensajeIa.usuario("Hola")), false);
+
+            UsoIaResponse resumen = uso.resumen();
+            assertThat(resumen.tokensUsados()).isEqualTo(1500);
+            assertThat(resumen.consultasRestantes()).isEqualTo(150);
+            assertThat(resumen.nivel()).isEqualTo("ALTO");
+            assertThat(resumen.porcentaje()).isEqualTo(85);
+        } finally {
+            servidor.stop(0);
+        }
+    }
+
+    @Test
+    void cabecerasInvalidasNoRompenLaRespuesta() throws IOException {
+        HttpServer servidor = servidorCon(200, RESPUESTA,
+                java.util.Map.of("x-ratelimit-limit-requests", "mil", "x-ratelimit-remaining-requests", "5"),
+                new java.util.concurrent.atomic.AtomicInteger());
+        try {
+            assertThat(cliente(servidor).completar(List.of(MensajeIa.usuario("Hola")), false)).isEqualTo("Hola");
+            assertThat(uso.resumen().consultasRestantes()).isNull();
+        } finally {
+            servidor.stop(0);
+        }
+    }
+
+    @Test
+    void alAgotarElLimiteDiarioAvisaCuandoVuelveYNoInsisteConGroq() throws IOException {
+        java.util.concurrent.atomic.AtomicInteger peticiones = new java.util.concurrent.atomic.AtomicInteger();
+        String cuerpo = "{\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` on tokens per day "
+                + "(TPD): Limit 200000, Used 199000, Requested 3000. Please try again in 7m26.4s.\",\"code\":\"rate_limit_exceeded\"}}";
+        HttpServer servidor = servidorCon(429, cuerpo, java.util.Map.of(), peticiones);
+        try {
+            ClienteGroq cliente = cliente(servidor);
+            assertThatThrownBy(() -> cliente.completar(List.of(MensajeIa.usuario("Hola")), false))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                        assertThat(e.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+                        assertThat(e.getReason()).contains("límite diario", "8 min");
+                    });
+            assertThat(uso.resumen().nivel()).isEqualTo("AGOTADO");
+
+            // Mientras siga agotado no se vuelve a llamar a Groq
+            assertThatThrownBy(() -> cliente.completar(List.of(MensajeIa.usuario("Hola")), false))
+                    .isInstanceOf(ResponseStatusException.class);
+            assertThat(peticiones.get()).isEqualTo(1);
+        } finally {
+            servidor.stop(0);
+        }
+    }
+
+    @Test
+    void usaLaCabeceraRetryAfterSiGroqLaEnvia() throws IOException {
+        String cuerpo = "{\"error\":{\"message\":\"Rate limit reached on requests per day (RPD)\"}}";
+        HttpServer servidor = servidorCon(429, cuerpo, java.util.Map.of("retry-after", "7200"),
+                new java.util.concurrent.atomic.AtomicInteger());
+        try {
+            assertThatThrownBy(() -> cliente(servidor).completar(List.of(MensajeIa.usuario("Hola")), false))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getReason()).contains("2 h"));
+        } finally {
+            servidor.stop(0);
+        }
+    }
+
+    @Test
+    void calculaLaEsperaDesdeElMensajeDeGroq() {
+        assertThat(ClienteGroq.esperaDeGroq(null, "Please try again in 1h2m3s.")).isEqualTo(java.time.Duration.ofSeconds(3723));
+        assertThat(ClienteGroq.esperaDeGroq(null, "Please try again in 0.5s")).isEqualTo(java.time.Duration.ofSeconds(1));
+        assertThat(ClienteGroq.esperaDeGroq(null, "sin indicacion")).isEqualTo(java.time.Duration.ofHours(1));
+        org.springframework.http.HttpHeaders malas = new org.springframework.http.HttpHeaders();
+        malas.add("retry-after", "pronto");
+        assertThat(ClienteGroq.esperaDeGroq(malas, "try again in 2m")).isEqualTo(java.time.Duration.ofMinutes(2));
+        assertThat(ClienteGroq.esLimiteDiario("Rate limit on tokens per minute (TPM)")).isFalse();
+    }
+
     @Test
     void respuestaSinOpcionesEsUnErrorDeLectura() throws IOException {
         HttpServer servidor = servidor(200, "{\"choices\":[]}", new AtomicReference<>(), new AtomicReference<>());
@@ -140,7 +240,7 @@ class ClienteGroqTest {
 
     @Test
     void servidorInalcanzableEsTiempoAgotado() {
-        ClienteGroq cliente = new ClienteGroq(new IaConfig(true, "clave", "m", "http://127.0.0.1:1/chat", 2, 12000));
+        ClienteGroq cliente = new ClienteGroq(new IaConfig(true, "clave", "m", "http://127.0.0.1:1/chat", 2, 12000), uso);
 
         assertThatThrownBy(() -> cliente.completar(List.of(MensajeIa.usuario("Hola")), false))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
@@ -154,7 +254,7 @@ class ClienteGroqTest {
 
         assertThat(sinClave.disponible()).isFalse();
         assertThat(apagada.disponible()).isFalse();
-        assertThatThrownBy(() -> new ClienteGroq(apagada).completar(List.of(MensajeIa.usuario("Hola")), false))
+        assertThatThrownBy(() -> new ClienteGroq(apagada, uso).completar(List.of(MensajeIa.usuario("Hola")), false))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
     }

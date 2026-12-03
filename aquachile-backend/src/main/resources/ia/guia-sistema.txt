@@ -36,4 +36,5 @@ Analisis de CV con IA:
 - En el detalle de una postulacion (analista) o de una solicitud (analista o evaluador asignado) esta "Analizar CV con IA".
 - Antes de enviar, el sistema quita correo, telefono, RUT, enlaces, nombre y datos personales, y muestra el texto exacto que se enviara.
 - Entrega un resumen, fortalezas, brechas, preguntas sugeridas para la entrevista y un puntaje orientativo calculado con criterios fijos y visibles (requisitos 40%, experiencia 30%, formacion 15%, competencias 15%).
-- Es solo orientativo: no cambia estados ni decide. La persona debe registrar su revision indicando si esta de acuerdo o no y por que.
+- Es solo orientativo y no se guarda: no cambia estados ni decide. La decision (crear la solicitud o descartar la postulacion) la toma siempre una persona.
+- La IA usa el plan gratuito de Groq, que tiene un limite diario. Cuando queda poco uso, el sistema lo avisa; si se agota, vuelve a estar disponible al dia siguiente.

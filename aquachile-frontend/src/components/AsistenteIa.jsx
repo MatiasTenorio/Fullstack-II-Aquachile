@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/api';
+import AvisoUsoIa from './AvisoUsoIa';
 import { ROLES } from '../data/catalogos';
 import './AsistenteIa.css';
 
@@ -42,7 +43,7 @@ export function formatearRespuesta(texto, alNavegar) {
 // Asistente de orientación y tareas. Si la IA no está configurada en el servidor, el panel lo explica.
 function AsistenteIa() {
   const { api, usuarioActual } = useAuth();
-  const [disponible, setDisponible] = useState(null); // null mientras se consulta
+  const [estado, setEstado] = useState(null); // null mientras se consulta; incluye el uso diario
   const [abierto, setAbierto] = useState(false);
   const [mensajes, setMensajes] = useState([]);
   const [texto, setTexto] = useState('');
@@ -53,11 +54,11 @@ function AsistenteIa() {
   useEffect(() => {
     let cancelado = false;
     api('/ia/estado')
-      .then((estado) => {
-        if (!cancelado) setDisponible(Boolean(estado?.disponible));
+      .then((respuesta) => {
+        if (!cancelado) setEstado(respuesta ?? { disponible: false });
       })
       .catch(() => {
-        if (!cancelado) setDisponible(false);
+        if (!cancelado) setEstado({ disponible: false });
       });
     return () => {
       cancelado = true;
@@ -68,7 +69,8 @@ function AsistenteIa() {
     final.current?.scrollIntoView?.({ block: 'end' });
   }, [mensajes, enviando]);
 
-  if (disponible === null) return null;
+  if (estado === null) return null;
+  const disponible = Boolean(estado.disponible);
 
   const preguntar = async (pregunta) => {
     const limpia = pregunta.trim();
@@ -89,6 +91,8 @@ function AsistenteIa() {
       setError(e instanceof ApiError ? e.message : 'El asistente no pudo responder.');
     } finally {
       setEnviando(false);
+      // Actualiza el aviso del límite diario
+      api('/ia/estado').then((nuevo) => nuevo && setEstado(nuevo)).catch(() => {});
     }
   };
 
@@ -122,6 +126,7 @@ function AsistenteIa() {
       </header>
 
       <div className="asistente-mensajes" aria-live="polite">
+        {disponible && <AvisoUsoIa uso={estado.uso} className="mb-2" />}
         {!disponible && (
           <div className="asistente-mensaje asistente">
             El asistente de IA no está activado en este servidor. Para activarlo hay que configurar la clave de Groq
@@ -160,7 +165,7 @@ function AsistenteIa() {
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
           />
-          <button type="submit" className="btn" style={{ backgroundColor: '#6f42c1', color: '#FFFFFF' }} disabled={!texto.trim() || enviando} aria-label="Enviar pregunta">
+          <button type="submit" className="btn" style={{ backgroundColor: '#6f42c1', color: '#FFFFFF' }} disabled={!texto.trim() || enviando || estado.uso?.nivel === 'AGOTADO'} aria-label="Enviar pregunta">
             <i className="bi bi-send" aria-hidden="true"></i>
           </button>
         </div>

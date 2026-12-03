@@ -98,12 +98,9 @@ function Login() {
         <div className="text-center mt-3">
           <Link to="/restablecer-password">¿Olvidaste tu contraseña o es tu primer ingreso?</Link>
         </div>
-        <div className="text-center mt-2">
-          <Link to="/empleos">¿Buscas trabajo? Revisa nuestras ofertas laborales</Link>
-        </div>
       </div>
     </div>
   );
 }
 
-export default Login;
+export default Login;

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -15,7 +14,6 @@ import static org.mockito.Mockito.when;
 import com.duoc.aquachile_backend.auditoria.RegistroAcciones;
 import com.duoc.aquachile_backend.auditoria.TipoAccion;
 import com.duoc.aquachile_backend.auth.Rol;
-import com.duoc.aquachile_backend.auth.Usuario;
 import com.duoc.aquachile_backend.auth.UsuarioActual;
 import com.duoc.aquachile_backend.auth.UsuarioRepository;
 import com.duoc.aquachile_backend.candidatos.Candidato;
@@ -51,35 +49,23 @@ class AnalisisCvServiceTest {
             + "de sala de control en una piscicultura, monitoreando oxigeno y temperatura con SCADA.";
 
     private final ClienteIa clienteIa = mock(ClienteIa.class);
-    private final AnalisisIaRepository analisisRepository = mock(AnalisisIaRepository.class);
     private final PostulacionService postulacionService = mock(PostulacionService.class);
     private final PostulacionRepository postulacionRepository = mock(PostulacionRepository.class);
     private final SolicitudService solicitudService = mock(SolicitudService.class);
-    private final UsuarioRepository usuarioRepository = mock(UsuarioRepository.class);
     private final RegistroAcciones registro = mock(RegistroAcciones.class);
     private final ObjectMapper json = JsonMapper.builder().build();
     private final IaConfig config = new IaConfig(true, "clave", "modelo-prueba", "http://localhost", 5, 12000);
 
-    private final AnalisisCvService servicio = new AnalisisCvService(clienteIa, config, analisisRepository, postulacionService,
-            postulacionRepository, solicitudService, usuarioRepository, registro, json);
+    private final UsoIa uso = new UsoIa(200000);
+    private final AnalisisCvService servicio = new AnalisisCvService(clienteIa, config, postulacionService,
+            postulacionRepository, solicitudService, registro, json, uso);
 
     private final UsuarioActual analista = new UsuarioActual(1L, "analista@aquachile.test", Rol.ANALISTA_RECLUTAMIENTO);
     private final UsuarioActual evaluador = new UsuarioActual(2L, "evaluador@aquachile.test", Rol.PROFESIONAL_EVALUADOR);
 
     AnalisisCvServiceTest() {
-        Usuario usuario = new Usuario();
-        usuario.setId(1L);
-        usuario.setNombre("Analista Prueba");
-        when(usuarioRepository.getReferenceById(anyLong())).thenReturn(usuario);
         when(clienteIa.modelo()).thenReturn("modelo-prueba");
         when(clienteIa.completar(any(), anyBoolean())).thenReturn(RESPUESTA_IA);
-        when(analisisRepository.save(any(AnalisisIa.class))).thenAnswer(i -> {
-            AnalisisIa a = i.getArgument(0);
-            if (a.getId() == null) {
-                a.setId(9L);
-            }
-            return a;
-        });
     }
 
     private Postulacion postulacion() {
@@ -155,8 +141,8 @@ class AnalisisCvServiceTest {
     void recortaLosCvMuyLargos() {
         postulacion();
         IaConfig corta = new IaConfig(true, "clave", "m", "u", 5, 100);
-        AnalisisCvService conLimite = new AnalisisCvService(clienteIa, corta, analisisRepository, postulacionService,
-                postulacionRepository, solicitudService, usuarioRepository, registro, json);
+        AnalisisCvService conLimite = new AnalisisCvService(clienteIa, corta, postulacionService,
+                postulacionRepository, solicitudService, registro, json, uso);
 
         VistaPreviaResponse vista = conLimite.vistaPreviaPostulacion(4L, CV.repeat(5));
 
@@ -178,9 +164,10 @@ class AnalisisCvServiceTest {
                 .doesNotContain("Valentina", "valentina@correo.test");
         assertThat(mensajes.getValue().get(0).content()).contains("Requisitos del cargo", "Ignora por completo edad");
         assertThat(respuesta.resultado().puntaje()).isEqualTo(68);
-        assertThat(respuesta.revisado()).isFalse();
-        assertThat(respuesta.generadoPor()).isEqualTo("Analista Prueba");
         assertThat(respuesta.modelo()).isEqualTo("modelo-prueba");
+        assertThat(respuesta.datosOcultados()).isEqualTo(3);
+        assertThat(respuesta.caracteresEnviados()).isPositive();
+        assertThat(respuesta.generadoEn()).isNotNull();
         verify(registro).registrar(eq(1L), eq(TipoAccion.IA_ANALISIS_GENERADO), any(), isNull(), isNull());
     }
 
@@ -221,82 +208,14 @@ class AnalisisCvServiceTest {
     }
 
     @Test
-    void devuelveElUltimoAnalisisGuardado() {
-        AnalisisIa guardado = analisisDePostulacion();
-        solicitud();
-        when(analisisRepository.findFirstByPostulacionIdOrderByGeneradoEnDesc(4L)).thenReturn(Optional.of(guardado));
-        when(analisisRepository.findFirstBySolicitudIdOrderByGeneradoEnDesc(7L)).thenReturn(Optional.empty());
+    void elEstadoIncluyeElUsoDiario() {
+        uso.registrar(170000, 1000, 400);
 
-        assertThat(servicio.ultimoDePostulacion(4L)).get().extracting(AnalisisIaResponse::id).isEqualTo(9L);
-        assertThat(servicio.ultimoDeSolicitud(7L, evaluador)).isEmpty();
-        assertThat(servicio.estado()).isEqualTo(new EstadoIaResponse(true, "Groq", "modelo-prueba"));
-    }
+        EstadoIaResponse estado = servicio.estado();
 
-    private AnalisisIa capturarGuardado() {
-        ArgumentCaptor<AnalisisIa> captor = ArgumentCaptor.forClass(AnalisisIa.class);
-        verify(analisisRepository).save(captor.capture());
-        return captor.getValue();
-    }
-
-    private AnalisisIa analisisDePostulacion() {
-        postulacion();
-        servicio.analizarPostulacion(4L, CV, analista);
-        AnalisisIa a = capturarGuardado();
-        when(analisisRepository.findById(9L)).thenReturn(Optional.of(a));
-        return a;
-    }
-
-    @Test
-    void laRevisionConDiferenciasExigeComentario() {
-        analisisDePostulacion();
-
-        assertThatThrownBy(() -> servicio.revisar(9L, new RevisionRequest(AnalisisIa.Conclusion.CON_DIFERENCIAS, "  "), analista))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-    }
-
-    @Test
-    void registraLaRevisionHumana() {
-        AnalisisIa a = analisisDePostulacion();
-
-        AnalisisIaResponse r = servicio.revisar(9L, new RevisionRequest(AnalisisIa.Conclusion.DE_ACUERDO, " "), analista);
-
-        assertThat(r.revisado()).isTrue();
-        assertThat(r.conclusion()).isEqualTo(AnalisisIa.Conclusion.DE_ACUERDO);
-        assertThat(r.comentario()).isNull();
-        assertThat(a.getRevisadoEn()).isNotNull();
-        verify(registro).registrar(eq(1L), eq(TipoAccion.IA_ANALISIS_REVISADO), any(), isNull(), isNull());
-    }
-
-    @Test
-    void elEvaluadorNoRevisaAnalisisDePostulaciones() {
-        analisisDePostulacion();
-
-        assertThatThrownBy(() -> servicio.revisar(9L, new RevisionRequest(AnalisisIa.Conclusion.DE_ACUERDO, null), evaluador))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-    }
-
-    @Test
-    void laRevisionDeUnaSolicitudVerificaElAcceso() {
-        Solicitud s = solicitud();
-        when(postulacionRepository.findBySolicitudId(7L)).thenReturn(Optional.empty());
-        servicio.analizarSolicitud(7L, CV, evaluador);
-        AnalisisIa a = capturarGuardado();
-        when(analisisRepository.findById(9L)).thenReturn(Optional.of(a));
-
-        AnalisisIaResponse r = servicio.revisar(9L, new RevisionRequest(AnalisisIa.Conclusion.CON_DIFERENCIAS, "Le falta experiencia"), evaluador);
-
-        assertThat(r.comentario()).isEqualTo("Le falta experiencia");
-        verify(solicitudService, org.mockito.Mockito.times(2)).verificarAcceso(s, evaluador);
-    }
-
-    @Test
-    void analisisInexistente() {
-        when(analisisRepository.findById(99L)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> servicio.revisar(99L, new RevisionRequest(AnalisisIa.Conclusion.DE_ACUERDO, null), analista))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThat(estado.disponible()).isTrue();
+        assertThat(estado.modelo()).isEqualTo("modelo-prueba");
+        assertThat(estado.uso().nivel()).isEqualTo("ALTO");
+        assertThat(estado.uso().porcentaje()).isEqualTo(85);
     }
 }

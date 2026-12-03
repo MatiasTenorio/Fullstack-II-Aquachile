@@ -4,8 +4,8 @@ El proyecto exige al menos **85 % de cobertura en el backend y en el frontend po
 
 | Capa | Herramientas | Pruebas | Cobertura de líneas |
 |---|---|---|---|
-| Backend (Spring Boot) | JUnit 5, Spring Boot Test, MockMvc, Mockito, AssertJ, JaCoCo | 71 | 94,0 % |
-| Frontend (React) | Vitest, React Testing Library, user-event, cobertura V8 | 165 | 91,9 % |
+| Backend (Spring Boot) | JUnit 5, Spring Boot Test, MockMvc, Mockito, AssertJ, JaCoCo | 76 | 94,2 % |
+| Frontend (React) | Vitest, React Testing Library, user-event, cobertura V8 | 170 | 91,8 % |
 
 Medición del 30-11-2026.
 
@@ -37,9 +37,10 @@ Cada prueba corre dentro de una transacción que se deshace al terminar, así qu
 | `integracion/OfertasYPostulacionesTest` | Integración | Ofertas (validaciones, publicar/retirar, eliminar), portal público, postulación con CV, duplicados, crear solicitud desde la postulación, descartar y reabrir, análisis de CV con IA y revisión humana, asistente |
 | `integracion/GoogleCalendarTest` | Integración con un servidor local que imita a Google | Conexión de la cuenta (y sus errores), creación, actualización y borrado de eventos, renovación del permiso, permiso revocado y desconexión |
 | `ia/AnonimizadorTest` | Unitaria | Que el texto enviado a la IA no lleve nombre, correo, teléfono, RUT, enlaces ni datos personales, y que conserve lo útil |
-| `ia/AnalisisCvServiceTest` | Unitaria con Mockito | Puntaje ponderado calculado por el sistema, respuestas inválidas de la IA, permisos y revisión humana |
+| `ia/AnalisisCvServiceTest` | Unitaria con Mockito | Puntaje ponderado calculado por el sistema, respuestas inválidas de la IA, permisos y estado con el uso diario |
 | `ia/AsistenteServiceTest` | Unitaria con Mockito | Contexto de cada rol sin nombres de candidatos |
-| `ia/ClienteGroqTest` | Unitaria con servidor HTTP local | Llamada a Groq y traducción de sus errores (clave, permisos, modelo, límite) |
+| `ia/ClienteGroqTest` | Unitaria con servidor HTTP local | Llamada a Groq y traducción de sus errores (clave, permisos, modelo, límite por minuto y diario), registro del uso que informa Groq |
+| `ia/UsoIaTest` | Unitaria con reloj controlado | Niveles del aviso (normal, alto desde 80 %, agotado), hora en que vuelve y reinicio diario |
 | `notificaciones/NotificacionesSolicitudTest` | Unitaria | Correos al crear una solicitud y al asignar evaluador |
 | `correo/CorreoBrevoTest` | Unitaria con servidor HTTP local | Envío de correos por la API de Brevo (usado en Render) y sus errores |
 
@@ -52,7 +53,7 @@ Cada prueba corre dentro de una transacción que se deshace al terminar, así qu
 | `candidatos` | 89 / 90 | 98,9 % |
 | `entrevista` | 114 / 114 | 100,0 % |
 | `googlecalendar` | 247 / 258 | 95,7 % |
-| `ia` | 416 / 423 | 98,3 % |
+| `ia` | 457 / 464 | 98,5 % |
 | `notificaciones` | 48 / 52 | 92,3 % |
 | `ofertas` | 107 / 107 | 100,0 % |
 | `postulaciones` | 112 / 115 | 97,4 % |

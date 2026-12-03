@@ -2,7 +2,7 @@
 
 El sistema usa IA como **apoyo**, nunca para decidir. Tiene dos funciones:
 
-1. **Análisis de CV** (en el detalle de una postulación o de una solicitud): resumen, fortalezas, brechas, preguntas sugeridas para la entrevista y un puntaje orientativo con criterios fijos y visibles (requisitos 40%, experiencia 30%, formación 15%, competencias 15%). El puntaje lo calcula el sistema con esos pesos, no la IA. Cada análisis queda **pendiente de revisión humana** hasta que la persona registra si está de acuerdo o no y por qué.
+1. **Análisis de CV** (en el detalle de una postulación o de una solicitud): resumen, fortalezas, brechas, preguntas sugeridas para la entrevista y un puntaje orientativo con criterios fijos y visibles (requisitos 40%, experiencia 30%, formación 15%, competencias 15%). El puntaje lo calcula el sistema con esos pesos, no la IA. El resultado **no se guarda** (se muestra solo en pantalla) y no cambia ningún estado: la decisión de crear la solicitud o descartar la postulación la toma siempre una persona. En el historial de acciones queda registrado quién generó un análisis y el puntaje orientativo.
 2. **Asistente** (botón "Asistente" abajo a la derecha): explica cómo usar el sistema y responde qué tiene pendiente cada usuario.
 
 Si la IA no está configurada, el sistema funciona igual: el botón del asistente no aparece y el análisis indica que no está activado.
@@ -45,6 +45,18 @@ Opcional: el modelo por defecto es `openai/gpt-oss-120b`. Para usar otro, agrega
 |---|---|---|
 | "La clave de Groq no es válida" | La clave está mal copiada o fue eliminada | Crea una clave nueva y reemplázala en `application-local.properties` |
 | "Groq no permite usar el modelo ..." | El modelo no existe, fue retirado o está bloqueado para tu proyecto de Groq | Elige uno de los modelos que lista el mensaje y configúralo con `app.ia.modelo` |
-| "Se alcanzó el límite de uso gratuito de Groq" | El plan gratuito limita las consultas por minuto y por día | Espera un minuto y vuelve a intentar |
+| "Se alcanzó el límite por minuto de uso gratuito de Groq" | El plan gratuito limita las consultas y tokens por minuto | Espera un minuto y vuelve a intentar |
+| "Se alcanzó el límite diario de uso gratuito de la IA (Groq)" | Se usaron los tokens o consultas del día | Espera la hora que indica el aviso; mientras tanto el sistema no vuelve a llamar a Groq |
 | "No se encontró texto en el CV" | El CV es una imagen escaneada | Pide el CV en PDF con texto o en DOCX |
 | "El análisis con IA solo lee CV en PDF o DOCX" | El CV es un `.doc` antiguo | Pide el CV en PDF o DOCX |
+
+## Aviso del límite diario
+
+El plan gratuito de Groq tiene un límite diario (para `openai/gpt-oss-120b`: 1.000 consultas y 200.000 tokens al día). Para que no se agote por sorpresa:
+
+- Después de cada consulta, el backend suma los tokens usados y lee las consultas restantes que informa Groq.
+- `GET /ia/estado` devuelve ese uso (`uso.nivel` = `NORMAL`, `ALTO` o `AGOTADO`).
+- Desde el **80 %** del límite, el análisis de CV y el asistente muestran "Queda poco uso de IA por hoy".
+- Si Groq responde que se agotó el límite diario, se muestra desde qué hora vuelve a estar disponible y los botones quedan desactivados hasta entonces.
+
+La cuenta de tokens es una estimación del servidor: parte de cero cada día (hora UTC) y al reiniciar el backend. Si se usa otro modelo con otro límite, se ajusta con `app.ia.limite-tokens-dia` (o la variable `GROQ_LIMITE_TOKENS_DIA` en Render).
