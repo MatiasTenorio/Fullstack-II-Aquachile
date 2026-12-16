@@ -120,6 +120,11 @@ public class AsistenteService {
                 listarEntrevistas(texto, entrevistaRepository.buscarAgendaDeEvaluador(actual.id(),
                         Set.of(EstadoEntrevista.AGENDADA), Instant.now(), Instant.now().plus(14, ChronoUnit.DAYS)), false);
             }
+            case JEFATURA -> {
+                listarSolicitudes(texto, abiertas(null), true);
+                texto.append("\nLa jefatura solo consulta: el detalle por evaluador, la carga y los casos atrasados ")
+                        .append("estan en el panel de Gestion (/gestion).\n");
+            }
             case ADMINISTRADOR -> {
                 texto.append("Cuentas activas por rol:\n");
                 for (Object[] fila : usuarioRepository.contarActivosPorRol()) {

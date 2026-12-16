@@ -60,8 +60,8 @@ class AnalisisCvServiceTest {
     private final AnalisisCvService servicio = new AnalisisCvService(clienteIa, config, postulacionService,
             postulacionRepository, solicitudService, registro, json, uso);
 
-    private final UsuarioActual analista = new UsuarioActual(1L, "analista@aquachile.test", Rol.ANALISTA_RECLUTAMIENTO);
-    private final UsuarioActual evaluador = new UsuarioActual(2L, "evaluador@aquachile.test", Rol.PROFESIONAL_EVALUADOR);
+    private final UsuarioActual analista = new UsuarioActual(1L, "analista@aquachile.cl", Rol.ANALISTA_RECLUTAMIENTO);
+    private final UsuarioActual evaluador = new UsuarioActual(2L, "evaluador@aquachile.cl", Rol.PROFESIONAL_EVALUADOR);
 
     AnalisisCvServiceTest() {
         when(clienteIa.modelo()).thenReturn("modelo-prueba");

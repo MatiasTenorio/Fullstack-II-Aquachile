@@ -19,12 +19,19 @@ public record OfertaResponse(
         EstadoOferta estado,
         Instant fechaPublicacion,
         Instant actualizadaEn,
-        Long postulaciones) {
+        Long postulaciones,
+        java.time.LocalDate fechaCierre,
+        MotivoCierre motivoCierre,
+        String motivoCierreEtiqueta,
+        String comentarioCierre,
+        Instant cerradaEn) {
 
     public static OfertaResponse from(Oferta o, Long postulaciones) {
         return new OfertaResponse(o.getId(), o.getCargo(), o.getFamiliaCargo(), o.getUbicacion(), o.getModalidad(),
                 o.getCupos(), o.getDescripcion(), o.getFunciones(), o.getRequisitos(), o.getBeneficios(),
                 o.getSueldoMin(), o.getSueldoMax(), o.getEstado(), o.getFechaPublicacion(), o.getActualizadaEn(),
-                postulaciones);
+                postulaciones, o.getFechaCierre(), o.getMotivoCierre(),
+                o.getMotivoCierre() != null ? o.getMotivoCierre().getEtiqueta() : null,
+                o.getComentarioCierre(), o.getCerradaEn());
     }
 }

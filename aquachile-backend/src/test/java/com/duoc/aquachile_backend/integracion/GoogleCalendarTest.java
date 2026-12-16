@@ -53,6 +53,8 @@ class GoogleCalendarTest extends PruebaIntegracion {
     private static final AtomicBoolean FALLAR_EVENTOS = new AtomicBoolean();
     private static final AtomicInteger EVENTOS = new AtomicInteger();
     /** Respuesta del "Google" de prueba al leer un evento por id; sin entrada responde "{}" (sin cambios). */
+    /** Metodo, parametros y cuerpo de cada creacion o cambio de evento (para revisar Meet e invitados). */
+    private static final List<String> CUERPOS = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static final java.util.Map<String, String> LECTURAS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final HttpServer GOOGLE = iniciarGoogle();
 
@@ -61,6 +63,9 @@ class GoogleCalendarTest extends PruebaIntegracion {
 
     @Autowired
     private EntrevistaRepository entrevistaRepository;
+
+    @Autowired
+    private com.duoc.aquachile_backend.solicitud.SolicitudRepository solicitudRepository;
 
     @Autowired
     private CifradorTokens cifrador;
@@ -100,6 +105,9 @@ class GoogleCalendarTest extends PruebaIntegracion {
         String cuerpo = URLDecoder.decode(new String(intercambio.getRequestBody().readAllBytes(), StandardCharsets.UTF_8),
                 StandardCharsets.UTF_8);
         RECIBIDAS.add(metodo + " " + ruta);
+        if (ruta.startsWith("/api/calendars/primary/events") && !metodo.equals("GET")) {
+            CUERPOS.add(metodo + " " + intercambio.getRequestURI().getQuery() + " " + cuerpo);
+        }
         if (ruta.equals("/token")) {
             if (cuerpo.contains("refresh_token=revocado")) {
                 responder(intercambio, 400, "{\"error\":\"invalid_grant\"}");
@@ -118,7 +126,9 @@ class GoogleCalendarTest extends PruebaIntegracion {
             if (FALLAR_EVENTOS.get()) {
                 responder(intercambio, 500, "{}");
             } else {
-                responder(intercambio, 200, "{\"id\":\"evento-" + EVENTOS.incrementAndGet() + "\"}");
+                int n = EVENTOS.incrementAndGet();
+                String meet = cuerpo.contains("hangoutsMeet") ? ",\"hangoutLink\":\"https://meet.google.com/aqu-" + n + "\"" : "";
+                responder(intercambio, 200, "{\"id\":\"evento-" + n + "\"" + meet + "}");
             }
         } else if (ruta.startsWith("/api/calendars/primary/events/") && metodo.equals("GET")) {
             String lectura = LECTURAS.getOrDefault(ruta.substring(ruta.lastIndexOf('/') + 1), "{}");
@@ -134,7 +144,8 @@ class GoogleCalendarTest extends PruebaIntegracion {
         } else if (ruta.startsWith("/api/calendars/primary/events/")) {
             boolean perdido = ruta.endsWith("/evento-perdido");
             boolean caido = ruta.endsWith("/evento-caido");
-            responder(intercambio, perdido ? 410 : caido ? 500 : 200, "{}");
+            responder(intercambio, perdido ? 410 : caido ? 500 : 200,
+                    metodo.equals("PATCH") ? "{\"hangoutLink\":\"https://meet.google.com/aqu-patch\"}" : "{}");
         } else {
             responder(intercambio, 404, "{}");
         }
@@ -153,6 +164,7 @@ class GoogleCalendarTest extends PruebaIntegracion {
         RECIBIDAS.clear();
         FALLAR_EVENTOS.set(false);
         LECTURAS.clear();
+        CUERPOS.clear();
     }
 
     private String estadoDeAutorizacion(Usuario evaluador) throws Exception {
@@ -167,7 +179,7 @@ class GoogleCalendarTest extends PruebaIntegracion {
     private void callback(String parametros, String resultado) throws Exception {
         mvc.perform(get("/google/calendar/callback?" + parametros))
                 .andExpect(status().isFound())
-                .andExpect(header().string("Location", endsWith("/calendario?google=" + resultado)));
+                .andExpect(header().string("Location", endsWith("/dashboard?google=" + resultado)));
     }
 
     private Usuario evaluadorConectado() throws Exception {
@@ -215,12 +227,8 @@ class GoogleCalendarTest extends PruebaIntegracion {
                 .andExpect(jsonPath("$.googleEmail").value("evaluador@gmail.test"));
         assertThat(RECIBIDAS).contains("POST /token", "GET /userinfo");
 
-        mvc.perform(como(evaluador, delete("/google/calendar/conexion")))
-                .andExpect(jsonPath("$.conectado").value(false));
-        assertThat(RECIBIDAS).contains("POST /revoke");
-        assertThat(conexionRepository.findByUsuarioId(evaluador.getId())).isEmpty();
-        // Desconectar sin conexion no falla
-        mvc.perform(como(evaluador, delete("/google/calendar/conexion"))).andExpect(status().isOk());
+        // Ya no existe la desconexion manual: la conexion se renueva al iniciar sesion
+        mvc.perform(como(evaluador, delete("/google/calendar/conexion"))).andExpect(status().is4xxClientError());
         mvc.perform(como(analista(), get("/google/calendar/estado"))).andExpect(status().isForbidden());
     }
 
@@ -237,7 +245,7 @@ class GoogleCalendarTest extends PruebaIntegracion {
 
         mvc.perform(como(evaluador, put("/solicitudes/" + id + "/entrevistas/" + entrevistaId))
                 .contentType(MediaType.APPLICATION_JSON).content(entrevista(manana(10)))).andExpect(status().isOk());
-        assertThat(RECIBIDAS).anyMatch(r -> r.startsWith("PUT /api/calendars/primary/events/evento-"));
+        assertThat(RECIBIDAS).anyMatch(r -> r.startsWith("PATCH /api/calendars/primary/events/evento-"));
 
         // Si el evento ya no existe en Google, se crea uno nuevo
         Entrevista guardada = entrevistaRepository.findById(entrevistaId.longValue()).orElseThrow();
@@ -297,6 +305,46 @@ class GoogleCalendarTest extends PruebaIntegracion {
     }
 
     @Test
+    void creaLaEntrevistaOnlineConMeetEInvitaSoloACorreosReales() throws Exception {
+        Usuario evaluador = evaluadorConectado();
+        Long id = crearSolicitud(analista(), evaluador);
+        solicitudRepository.findById(id).orElseThrow().getCandidato().setCorreo("felipe.demo@gmail.com");
+
+        String online = "{\"inicio\":\"" + manana(9) + "\",\"duracionMinutos\":60,\"modalidad\":\"ONLINE\","
+                + "\"invitados\":[\"Otro.Evaluador@gmail.com\",\"jefa@aquachile.cl\",\"evaluador@gmail.test\",\"otro.evaluador@gmail.com\"]}";
+        Number entrevistaId = leer(mvc.perform(como(evaluador, post("/solicitudes/" + id + "/entrevistas"))
+                        .contentType(MediaType.APPLICATION_JSON).content(online))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.entrevistas[0].meetUrl").value(org.hamcrest.Matchers.startsWith("https://meet.google.com/aqu-")))
+                .andExpect(jsonPath("$.entrevistas[0].googleEventId").value(org.hamcrest.Matchers.startsWith("evento-")))
+                .andExpect(jsonPath("$.entrevistas[0].invitados.length()").value(3))
+                .andReturn(), "$.entrevistas[0].id");
+
+        String creacion = CUERPOS.get(0);
+        assertThat(creacion).startsWith("POST conferenceDataVersion=1&sendUpdates=all")
+                .contains("hangoutsMeet", "felipe.demo@gmail.com", "otro.evaluador@gmail.com")
+                .doesNotContain("jefa@aquachile.cl", "\"email\":\"evaluador@gmail.test\"");
+
+        // Al pasar a presencial se quita el Meet del evento y de la reserva
+        mvc.perform(como(evaluador, put("/solicitudes/" + id + "/entrevistas/" + entrevistaId))
+                        .contentType(MediaType.APPLICATION_JSON).content(entrevista(manana(10))))
+                .andExpect(jsonPath("$.entrevistas[0].meetUrl").doesNotExist());
+        assertThat(CUERPOS.get(1)).startsWith("PATCH conferenceDataVersion=1&sendUpdates=all").contains("\"conferenceData\":null");
+
+        // De vuelta a online pide un Meet nuevo
+        mvc.perform(como(evaluador, put("/solicitudes/" + id + "/entrevistas/" + entrevistaId))
+                        .contentType(MediaType.APPLICATION_JSON).content(online.replace(manana(9).toString(), manana(11).toString())))
+                .andExpect(jsonPath("$.entrevistas[0].meetUrl").value("https://meet.google.com/aqu-patch"));
+        assertThat(CUERPOS.get(2)).contains("createRequest");
+
+        // Invitados invalidos se rechazan con un mensaje claro
+        mvc.perform(como(evaluador, put("/solicitudes/" + id + "/entrevistas/" + entrevistaId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inicio\":\"" + manana(12) + "\",\"duracionMinutos\":60,\"modalidad\":\"ONLINE\",\"invitados\":[\"no-es-correo\"]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void aplicaEnAquaChileLoQueSeBorroOMovioDesdeGoogle() throws Exception {
         Usuario evaluador = evaluadorConectado();
         Entrevista borrada = agendarNueva(evaluador, manana(8));
@@ -328,7 +376,7 @@ class GoogleCalendarTest extends PruebaIntegracion {
         // Hora no valida o cruzada: se mantiene la de AquaChile y se corrige el evento en Google
         assertThat(alPasado.getInicio()).isEqualTo(manana(11));
         assertThat(cruzada.getInicio()).isEqualTo(inicioCruzada);
-        assertThat(RECIBIDAS).contains("PUT /api/calendars/primary/events/" + cruzada.getGoogleEventId());
+        assertThat(RECIBIDAS).contains("PATCH /api/calendars/primary/events/" + cruzada.getGoogleEventId());
         // Sin datos claros no se toca nada
         assertThat(diaCompleto.getEstado()).isEqualTo(EstadoEntrevista.AGENDADA);
         assertThat(conError.getEstado()).isEqualTo(EstadoEntrevista.AGENDADA);
@@ -390,9 +438,6 @@ class GoogleCalendarTest extends PruebaIntegracion {
                 .andExpect(jsonPath("$.entrevistas[0].enGoogleCalendar").value(false));
         assertThat(conexionRepository.findByUsuarioId(caido.getId())).isPresent();
 
-        // Revocar en Google puede fallar: la conexion se quita igual
-        conexionRepository.findByUsuarioId(caido.getId()).orElseThrow().setRefreshTokenCifrado("no-es-base64-valido");
-        mvc.perform(como(caido, delete("/google/calendar/conexion"))).andExpect(jsonPath("$.conectado").value(false));
     }
 
     private void guardarConexion(Usuario usuario, String refreshToken) {

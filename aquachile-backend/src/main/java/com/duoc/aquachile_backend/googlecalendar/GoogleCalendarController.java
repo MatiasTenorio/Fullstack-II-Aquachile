@@ -13,7 +13,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,7 +29,6 @@ public class GoogleCalendarController {
     private final com.duoc.aquachile_backend.entrevista.EntrevistaService entrevistaService;
 
     @Operation(summary = "Ver si la cuenta de Google del evaluador está conectada")
-
     @GetMapping("/estado")
     @PreAuthorize(Permisos.SOLO_EVALUADOR)
     public GoogleCalendarEstadoResponse estado(@AuthenticationPrincipal Jwt jwt) {
@@ -80,13 +78,5 @@ public class GoogleCalendarController {
                     "El rango de fechas no es valido");
         }
         return calendarService.feriados(UsuarioActual.from(jwt), desde, hasta);
-    }
-
-    @Operation(summary = "Desconectar la cuenta de Google")
-
-    @DeleteMapping("/conexion")
-    @PreAuthorize(Permisos.SOLO_EVALUADOR)
-    public GoogleCalendarEstadoResponse desconectar(@AuthenticationPrincipal Jwt jwt) {
-        return calendarService.desconectar(UsuarioActual.from(jwt));
     }
 }

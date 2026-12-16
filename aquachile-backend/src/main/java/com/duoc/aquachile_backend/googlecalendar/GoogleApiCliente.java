@@ -12,7 +12,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 /**
- * Llamadas HTTP a Google: OAuth (canjear el codigo, renovar el token, revocar) y eventos de Calendar.
+ * Llamadas HTTP a Google: OAuth (canjear el codigo y renovar el token) y eventos de Calendar.
  * Se habla directo con la API REST, sin una libreria adicional.
  */
 @Component
@@ -63,22 +63,13 @@ public class GoogleApiCliente {
         return datos != null && datos.get("email") != null ? datos.get("email").toString() : null;
     }
 
-    /** Le avisa a Google que el permiso ya no se usara. */
-    public void revocar(String token) {
-        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-        form.add("token", token);
-        http.post()
-                .uri(config.getRevokeUrl())
-                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                .body(form)
-                .retrieve()
-                .toBodilessEntity();
-    }
-
-    /** Crea el evento en el calendario principal de la cuenta y devuelve su id. */
-    public String crearEvento(String accessToken, Map<String, Object> evento) {
+    /**
+     * Crea el evento. conferenceDataVersion=1 permite pedir el enlace de Google Meet y sendUpdates=all
+     * hace que Google envie la invitacion a los invitados. Devuelve el evento creado (id, hangoutLink...).
+     */
+    public Map<String, Object> crearEvento(String accessToken, Map<String, Object> evento) {
         Map<String, Object> creado = http.post()
-                .uri(config.getApiUrl() + "/calendars/primary/events")
+                .uri(config.getApiUrl() + "/calendars/primary/events?conferenceDataVersion=1&sendUpdates=all")
                 .headers(h -> h.setBearerAuth(accessToken))
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(evento)
@@ -87,23 +78,26 @@ public class GoogleApiCliente {
         if (creado == null || creado.get("id") == null) {
             throw new IllegalStateException("Google no devolvio el id del evento");
         }
-        return creado.get("id").toString();
+        return creado;
     }
 
-    /** Reemplaza los datos del evento. Devuelve false si el evento ya no existe (lo borraron desde Google). */
-    public boolean actualizarEvento(String accessToken, String eventoId, Map<String, Object> evento) {
+    /**
+     * Modifica solo los datos enviados (PATCH: el enlace de Meet existente se conserva) y avisa a los
+     * invitados. Devuelve el evento actualizado, o null si ya no existe (lo borraron desde Google).
+     */
+    public Map<String, Object> actualizarEvento(String accessToken, String eventoId, Map<String, Object> evento) {
         try {
-            http.put()
-                    .uri(config.getApiUrl() + "/calendars/primary/events/{id}", eventoId)
+            Map<String, Object> actualizado = http.patch()
+                    .uri(config.getApiUrl() + "/calendars/primary/events/{id}?conferenceDataVersion=1&sendUpdates=all", eventoId)
                     .headers(h -> h.setBearerAuth(accessToken))
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(evento)
                     .retrieve()
-                    .toBodilessEntity();
-            return true;
+                    .body(MAPA);
+            return actualizado != null ? actualizado : Map.of();
         } catch (RestClientResponseException e) {
             if (yaNoExiste(e)) {
-                return false;
+                return null;
             }
             throw e;
         }
@@ -143,7 +137,7 @@ public class GoogleApiCliente {
     public void eliminarEvento(String accessToken, String eventoId) {
         try {
             http.delete()
-                    .uri(config.getApiUrl() + "/calendars/primary/events/{id}", eventoId)
+                    .uri(config.getApiUrl() + "/calendars/primary/events/{id}?sendUpdates=all", eventoId)
                     .headers(h -> h.setBearerAuth(accessToken))
                     .retrieve()
                     .toBodilessEntity();

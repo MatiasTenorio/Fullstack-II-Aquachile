@@ -31,7 +31,6 @@ public class EntrevistaController {
     private final EntrevistaService entrevistaService;
 
     @Operation(summary = "Agendar la entrevista (la solicitud pasa a En Proceso)")
-
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public SolicitudResponse agendar(@PathVariable Long solicitudId,
@@ -41,7 +40,6 @@ public class EntrevistaController {
     }
 
     @Operation(summary = "Cambiar fecha, hora o modalidad de la entrevista")
-
     @PutMapping("/{entrevistaId}")
     public SolicitudResponse reprogramar(@PathVariable Long solicitudId,
                                          @PathVariable Long entrevistaId,
@@ -51,7 +49,6 @@ public class EntrevistaController {
     }
 
     @Operation(summary = "Marcar la entrevista como realizada")
-
     @PatchMapping("/{entrevistaId}/realizada")
     public SolicitudResponse marcarRealizada(@PathVariable Long solicitudId,
                                              @PathVariable Long entrevistaId,

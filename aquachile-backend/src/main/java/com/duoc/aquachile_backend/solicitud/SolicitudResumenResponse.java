@@ -15,7 +15,11 @@ public record SolicitudResumenResponse(
         EstadoSolicitud estado,
         String responsableNombre,
         boolean cvDisponible,
-        Instant entrevistaInicio) {
+        Instant entrevistaInicio,
+        Long responsableId,
+        boolean informeDisponible,
+        LocalDate plazo,
+        boolean atrasada) {
 
     public static SolicitudResumenResponse from(Solicitud s, Instant entrevistaInicio) {
         return new SolicitudResumenResponse(
@@ -29,6 +33,10 @@ public record SolicitudResumenResponse(
                 s.getEstado(),
                 s.getResponsable() != null ? s.getResponsable().getNombre() : null,
                 s.getCvDriveFileId() != null,
-                entrevistaInicio);
+                entrevistaInicio,
+                s.getResponsable() != null ? s.getResponsable().getId() : null,
+                s.getInformeDriveFileId() != null,
+                Plazos.plazo(s),
+                Plazos.atrasada(s));
     }
 }

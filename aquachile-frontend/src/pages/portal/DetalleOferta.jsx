@@ -84,8 +84,14 @@ function DetalleOferta() {
               <dd>{MODALIDADES_OFERTA[oferta.modalidad] ?? oferta.modalidad}</dd>
               <dt>Ubicación</dt>
               <dd>{oferta.ubicacion}</dd>
-              <dt>Cupos</dt>
+              <dt>Vacantes</dt>
               <dd>{oferta.cupos}</dd>
+              {oferta.fechaCierre && (
+                <>
+                  <dt>Postulaciones hasta</dt>
+                  <dd>{formatearFecha(oferta.fechaCierre)}</dd>
+                </>
+              )}
               {publicada && (
                 <>
                   <dt>Fecha de publicación</dt>

@@ -1,10 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/api';
 import { ESTADOS_UI, ETIQUETA_MODALIDAD, ETIQUETA_ROL, ROLES } from '../data/catalogos';
 import { capitalizar, formatearFechaHora } from '../utils/fechas';
 import './Dashboard.css';
+
+// Resultado de la autorización de Google Calendar al iniciar sesión (Google vuelve a /dashboard?google=...)
+const RESULTADO_GOOGLE = {
+  conectado: { tipo: 'success', texto: 'Google Calendar quedó conectado. Tus entrevistas se crearán con enlace de Google Meet y se enviarán las invitaciones.' },
+  cancelado: { tipo: 'warning', texto: 'No autorizaste Google Calendar: tus entrevistas quedarán solo en AquaChile. Se te volverá a pedir en el próximo inicio de sesión.' },
+  error: { tipo: 'warning', texto: 'No se pudo conectar Google Calendar. Se intentará nuevamente en el próximo inicio de sesión.' },
+};
 
 // Accesos rápidos de cada rol: los atajos a lo que más se usa.
 const ACCESOS = {
@@ -14,16 +21,25 @@ const ACCESOS = {
     { to: '/ofertas', icono: 'bi-briefcase', titulo: 'Ofertas laborales', detalle: 'Publicar o retirar ofertas del portal' },
     { to: '/candidatos', icono: 'bi-person-plus', titulo: 'Registrar candidato', detalle: 'Agregar o editar candidatos' },
     { to: '/solicitudes', icono: 'bi-card-list', titulo: 'Solicitudes', detalle: 'Revisar el estado de cada una' },
+    { to: '/tablero', icono: 'bi-kanban', titulo: 'Tablero', detalle: 'Solicitudes por estado' },
+    { to: '/gestion', icono: 'bi-bar-chart', titulo: 'Gestión', detalle: 'Indicadores y casos atrasados' },
     { to: '/calendario', icono: 'bi-calendar3', titulo: 'Calendario', detalle: 'Entrevistas agendadas' },
   ],
   [ROLES.EVALUADOR]: [
     { to: '/solicitudes?estado=PENDIENTE', icono: 'bi-calendar-plus', titulo: 'Por agendar', detalle: 'Solicitudes que esperan entrevista' },
     { to: '/solicitudes', icono: 'bi-card-list', titulo: 'Mis solicitudes', detalle: 'Todas las que tengo asignadas' },
+    { to: '/tablero', icono: 'bi-kanban', titulo: 'Tablero', detalle: 'Mueve tus solicitudes entre estados' },
     { to: '/calendario', icono: 'bi-calendar3', titulo: 'Calendario', detalle: 'Mis entrevistas' },
+  ],
+  [ROLES.JEFATURA]: [
+    { to: '/gestion', icono: 'bi-bar-chart', titulo: 'Panel de gestión', detalle: 'Indicadores, carga por evaluador y atrasos' },
+    { to: '/tablero', icono: 'bi-kanban', titulo: 'Tablero', detalle: 'Solicitudes por estado (solo consulta)' },
+    { to: '/solicitudes', icono: 'bi-card-list', titulo: 'Solicitudes', detalle: 'Detalle y bitácora de cada proceso' },
   ],
   [ROLES.ADMIN]: [
     { to: '/usuarios', icono: 'bi-person-gear', titulo: 'Usuarios', detalle: 'Crear cuentas y asignar roles' },
     { to: '/acciones', icono: 'bi-clock-history', titulo: 'Historial de acciones', detalle: 'Qué hizo cada usuario y cuándo' },
+    { to: '/correos', icono: 'bi-envelope-check', titulo: 'Correos enviados', detalle: 'Resultado de cada aviso por Resend' },
     { to: '/ofertas', icono: 'bi-briefcase', titulo: 'Ofertas laborales', detalle: 'Ofertas del portal público de empleos' },
   ],
 };
@@ -64,6 +80,16 @@ function Dashboard() {
     };
   }, [api]);
 
+  // Al volver desde Google se muestra el resultado y se limpia el parámetro de la dirección
+  const [parametros, setParametros] = useSearchParams();
+  const resultadoGoogle = parametros.get('google');
+  const [avisoGoogle, setAvisoGoogle] = useState(null);
+  useEffect(() => {
+    if (!resultadoGoogle) return;
+    setAvisoGoogle(RESULTADO_GOOGLE[resultadoGoogle] ?? RESULTADO_GOOGLE.error);
+    setParametros({}, { replace: true });
+  }, [resultadoGoogle, setParametros]);
+
   const accesos = ACCESOS[rol] ?? [];
   const porEstado = datos?.solicitudesPorEstado;
   const proximas = datos?.proximasEntrevistas;
@@ -74,6 +100,7 @@ function Dashboard() {
     <div className="container py-4 text-start">
       <h2 className="inicio-titulo mb-0">Hola, {usuarioActual?.nombre}</h2>
       <p className="text-muted">{ETIQUETA_ROL[rol] ?? rol} · {hoy}</p>
+      {avisoGoogle && <div className={`alert alert-${avisoGoogle.tipo} py-2`} role="status">{avisoGoogle.texto}</div>}
 
       <h3 className="inicio-seccion">Accesos rápidos</h3>
       <div className="row g-3">

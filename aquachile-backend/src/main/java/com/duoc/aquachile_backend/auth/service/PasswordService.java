@@ -11,11 +11,11 @@ import com.duoc.aquachile_backend.auth.dto.MensajeResponse;
 import com.duoc.aquachile_backend.auth.dto.RestablecerPasswordRequest;
 import com.duoc.aquachile_backend.auth.otp.OtpService;
 import com.duoc.aquachile_backend.auth.otp.PropositoOtp;
-import com.duoc.aquachile_backend.correo.EnviadorCorreo;
+import com.duoc.aquachile_backend.correo.ServicioCorreo;
+import com.duoc.aquachile_backend.correo.TipoCorreo;
 import java.util.Locale;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -28,7 +28,6 @@ import org.springframework.web.server.ResponseStatusException;
  * 2) El administrador cambia la contrasena de una cuenta que no es de administrador; el codigo
  *    llega al correo del administrador, para confirmar que es el quien hace el cambio.
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PasswordService {
@@ -37,7 +36,7 @@ public class PasswordService {
 
     private final UsuarioRepository usuarioRepository;
     private final OtpService otpService;
-    private final EnviadorCorreo correo;
+    private final ServicioCorreo correo;
     private final PasswordEncoder passwordEncoder;
     private final RegistroAcciones registro;
 
@@ -51,8 +50,8 @@ public class PasswordService {
         if (encontrado.isPresent() && !otpService.pidioHacePoco(encontrado.get(), PropositoOtp.RESTABLECER_PASSWORD)) {
             Usuario usuario = encontrado.get();
             String codigo = otpService.generar(usuario, PropositoOtp.RESTABLECER_PASSWORD, null);
-            try {
-                correo.enviar(usuario.getEmail(), "Código para tu contraseña - AquaChile", """
+            // Si falla no se informa al cliente (revelaria que la cuenta existe); queda en el registro de correos
+            correo.enviar(TipoCorreo.CODIGO_PASSWORD, usuario.getEmail(), "Código para tu contraseña - AquaChile", """
                         Hola %s:
 
                         Tu código para definir o restablecer tu contraseña es: %s
@@ -60,10 +59,6 @@ public class PasswordService {
                         Vale por %d minutos y sirve una sola vez.
                         Si no pediste este código, ignora este correo: tu contraseña no cambia.
                         """.formatted(usuario.getNombre(), codigo, OtpService.VIGENCIA.toMinutes()));
-            } catch (RuntimeException e) {
-                // No se informa al cliente (revelaria que la cuenta existe); queda en el log para revisarlo
-                log.error("No se pudo enviar el código de contraseña a {}: {}", usuario.getEmail(), e.getMessage());
-            }
         }
         return new MensajeResponse(
                 "Si el correo pertenece a una cuenta activa, te enviamos un código. Revisa tu bandeja de entrada.");
@@ -93,8 +88,8 @@ public class PasswordService {
                     "Ya se envió un código hace menos de un minuto. Espera antes de pedir otro.");
         }
         String codigo = otpService.generar(admin, PropositoOtp.CAMBIO_POR_ADMIN, objetivo);
-        try {
-            correo.enviar(admin.getEmail(), "Código para cambiar una contraseña - AquaChile", """
+        boolean enviado = correo.enviar(TipoCorreo.CODIGO_PASSWORD, admin.getEmail(),
+                "Código para cambiar una contraseña - AquaChile", """
                     Hola %s:
 
                     Tu código para cambiar la contraseña de %s (%s) es: %s
@@ -103,8 +98,7 @@ public class PasswordService {
                     Si no fuiste tú, ignora este correo y revisa quién tiene acceso a tu cuenta.
                     """.formatted(admin.getNombre(), objetivo.getNombre(), objetivo.getEmail(), codigo,
                     OtpService.VIGENCIA.toMinutes()));
-        } catch (RuntimeException e) {
-            log.error("No se pudo enviar el código de administrador a {}: {}", admin.getEmail(), e.getMessage());
+        if (!enviado) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "No se pudo enviar el correo con el código. Revisa la configuración de correo del servidor.");
         }

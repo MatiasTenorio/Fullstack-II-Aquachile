@@ -44,4 +44,12 @@ public class Entrevista {
     /** Id del evento en el Google Calendar del evaluador; vacio si no se ha copiado a Google. */
     @Column(name = "google_event_id")
     private String googleEventId;
+
+    /** Enlace de Google Meet que Google genero para el evento (solo entrevistas online). */
+    @Column(name = "meet_url", length = 300)
+    private String meetUrl;
+
+    /** Participantes adicionales invitados al evento de Google, separados por coma (el candidato siempre va). */
+    @Column(length = 1000)
+    private String invitados;
 }

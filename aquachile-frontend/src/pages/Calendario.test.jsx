@@ -128,35 +128,14 @@ describe('Calendario', () => {
     expect(screen.queryByRole('button', { name: 'Conectar Google Calendar' })).not.toBeInTheDocument();
   });
 
-  it('lleva al evaluador a Google para conectar su cuenta', async () => {
+  it('informa la cuenta de Google conectada, sin botones de conexión manual', async () => {
     // Calendario
-    // Pide la dirección de autorización y redirige el navegador a ella
-    estadoGoogle = { habilitado: true, conectado: false, googleEmail: null };
-    const user = userEvent.setup();
-    renderPagina();
-    await user.click(await screen.findByRole('button', { name: 'Conectar Google Calendar' }));
-    expect(auth.api).toHaveBeenCalledWith('/google/calendar/autorizacion', { method: 'POST' });
-    await waitFor(() => expect(redirigir).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/v2/auth?x=1'));
-  });
-
-  it('muestra el resultado al volver desde Google', async () => {
-    // Calendario
-    // Con ?google=conectado muestra el aviso y la cuenta conectada
+    // La conexión se pide al iniciar sesión: aquí solo se informa el estado
     estadoGoogle = { habilitado: true, conectado: true, googleEmail: 'evaluador.demo@gmail.test' };
-    renderPagina('/calendario?google=conectado');
-    expect(await screen.findByText(/Tu cuenta de Google quedó conectada/)).toBeInTheDocument();
+    renderPagina();
     expect(await screen.findByText('evaluador.demo@gmail.test')).toBeInTheDocument();
-  });
-
-  it('deja desconectar la cuenta de Google', async () => {
-    // Calendario
-    // Envía DELETE /google/calendar/conexion y vuelve a ofrecer conectar
-    estadoGoogle = { habilitado: true, conectado: true, googleEmail: 'evaluador.demo@gmail.test' };
-    const user = userEvent.setup();
-    renderPagina();
-    await user.click(await screen.findByRole('button', { name: 'Desconectar' }));
-    expect(auth.api).toHaveBeenCalledWith('/google/calendar/conexion', { method: 'DELETE' });
-    expect(await screen.findByRole('button', { name: 'Conectar Google Calendar' })).toBeInTheDocument();
+    expect(screen.getByText(/enlace de Google Meet/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Conectar Google Calendar|Desconectar/ })).not.toBeInTheDocument();
   });
 
   it('copia sola a Google las entrevistas pendientes al abrir el calendario', async () => {
@@ -222,7 +201,7 @@ describe('Calendario', () => {
     // Calendario
     estadoGoogle = { habilitado: true, conectado: false, googleEmail: null };
     renderPagina();
-    await screen.findByRole('button', { name: 'Conectar Google Calendar' });
+    expect(await screen.findByText(/próxima vez que inicies sesión/)).toBeInTheDocument();
     expect(auth.api).not.toHaveBeenCalledWith('/google/calendar/sincronizacion', expect.anything());
   });
 

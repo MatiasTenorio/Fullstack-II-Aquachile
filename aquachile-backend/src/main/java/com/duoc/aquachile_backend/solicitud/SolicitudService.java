@@ -8,13 +8,16 @@ import com.duoc.aquachile_backend.auth.UsuarioActual;
 import com.duoc.aquachile_backend.auth.UsuarioRepository;
 import com.duoc.aquachile_backend.candidatos.Candidato;
 import com.duoc.aquachile_backend.candidatos.CandidatoService;
-import com.duoc.aquachile_backend.drive.CarpetaCandidatoService;
 import com.duoc.aquachile_backend.entrevista.Entrevista;
 import com.duoc.aquachile_backend.entrevista.EntrevistaRepository;
 import com.duoc.aquachile_backend.entrevista.EntrevistaResponse;
 import com.duoc.aquachile_backend.entrevista.EstadoEntrevista;
 import com.duoc.aquachile_backend.googlecalendar.GoogleCalendarService;
+import com.duoc.aquachile_backend.correo.TipoCorreo;
+import com.duoc.aquachile_backend.entrevista.Entrevista;
 import com.duoc.aquachile_backend.notificaciones.DatosSolicitudCorreo;
+import com.duoc.aquachile_backend.notificaciones.EntrevistaEvento;
+import com.duoc.aquachile_backend.notificaciones.SolicitudCerradaEvento;
 import com.duoc.aquachile_backend.notificaciones.EvaluadorReasignadoEvento;
 import com.duoc.aquachile_backend.notificaciones.SolicitudCreadaEvento;
 import jakarta.persistence.criteria.Join;
@@ -43,7 +46,6 @@ public class SolicitudService {
     private final SolicitudRepository solicitudRepository;
     private final CandidatoService candidatoService;
     private final UsuarioRepository usuarioRepository;
-    private final CarpetaCandidatoService carpetaCandidatoService;
     private final EntrevistaRepository entrevistaRepository;
     private final HistorialEstadoRepository historialRepository;
     private final GoogleCalendarService googleCalendar;
@@ -77,8 +79,6 @@ public class SolicitudService {
                 + " para el cargo " + guardada.getCargo() + ", asignada a " + guardada.getResponsable().getNombre(), guardada);
         // Aviso por correo al analista y al evaluador; se envia recien cuando la solicitud quedo guardada
         eventos.publishEvent(new SolicitudCreadaEvento(DatosSolicitudCorreo.de(guardada)));
-        // Si Drive falla la solicitud igual se guarda; la carpeta se puede crear despues
-        carpetaCandidatoService.intentarCrear(candidato);
         return aResponse(guardada);
     }
 
@@ -124,7 +124,7 @@ public class SolicitudService {
         }
         solicitud.setResponsable(nuevo);
         // El evento se borra del Google Calendar del evaluador anterior, que era su dueno
-        boolean habiaEntrevista = cancelarEntrevistaAgendada(solicitud, anterior);
+        boolean habiaEntrevista = cancelarEntrevistaAgendada(solicitud, anterior) != null;
         registrarHistorial(solicitud, solicitud.getEstado(), solicitud.getEstado(),
                 "Asignada a " + nuevo.getNombre()
                         + (habiaEntrevista ? "; se canceló la entrevista que estaba agendada" : ""),
@@ -145,6 +145,12 @@ public class SolicitudService {
      */
     @Transactional
     public SolicitudResponse cambiarEstado(Long id, EstadoSolicitud nuevo, String motivo, UsuarioActual actual) {
+        return cambiarEstado(id, nuevo, motivo, null, actual);
+    }
+
+    @Transactional
+    public SolicitudResponse cambiarEstado(Long id, EstadoSolicitud nuevo, String motivo, ResultadoGeneral resultado,
+                                           UsuarioActual actual) {
         Solicitud solicitud = buscarEntidad(id);
         verificarAcceso(solicitud, actual);
 
@@ -156,13 +162,16 @@ public class SolicitudService {
         if (nuevo == EstadoSolicitud.EN_PAUSA && abierta) {
             exigirMotivo(motivoLimpio, "Indica el motivo de la pausa");
             solicitud.setEstadoPrevio(anterior);
-            boolean habiaEntrevista = cancelarEntrevistaAgendada(solicitud, solicitud.getResponsable());
-            comentario = motivoLimpio + (habiaEntrevista ? " (se canceló la entrevista agendada)" : "");
+            Entrevista cancelada = cancelarEntrevistaAgendada(solicitud, solicitud.getResponsable());
+            comentario = motivoLimpio + (cancelada != null ? " (se canceló la entrevista agendada)" : "");
+            if (cancelada != null) {
+                eventos.publishEvent(EntrevistaEvento.de(TipoCorreo.ENTREVISTA_CANCELADA, cancelada));
+            }
         } else if (nuevo == EstadoSolicitud.CANCELADO && (abierta || anterior == EstadoSolicitud.EN_PAUSA)) {
             exigirMotivo(motivoLimpio, "Indica el motivo de la cancelacion");
             solicitud.setEstadoPrevio(null);
-            boolean habiaEntrevista = cancelarEntrevistaAgendada(solicitud, solicitud.getResponsable());
-            comentario = motivoLimpio + (habiaEntrevista ? " (se canceló la entrevista agendada)" : "");
+            Entrevista cancelada = cancelarEntrevistaAgendada(solicitud, solicitud.getResponsable());
+            comentario = motivoLimpio + (cancelada != null ? " (se canceló la entrevista agendada)" : "");
         } else if (anterior == EstadoSolicitud.EN_PAUSA && nuevo == solicitud.getEstadoPrevio()) {
             solicitud.setEstadoPrevio(null);
             comentario = motivoLimpio != null ? motivoLimpio : "Solicitud reanudada";
@@ -171,10 +180,16 @@ public class SolicitudService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Sube el informe del psicologo (PDF, DOC o DOCX) antes de completar la solicitud");
             }
+            if (resultado == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Indica el resultado general de la evaluación para finalizar");
+            }
+            solicitud.setResultadoGeneral(resultado);
             // Si la entrevista seguia como agendada, se da por realizada al cerrar la solicitud
             entrevistaRepository.findBySolicitudIdAndEstado(solicitud.getId(), EstadoEntrevista.AGENDADA)
                     .ifPresent(e -> e.setEstado(EstadoEntrevista.REALIZADA));
-            comentario = motivoLimpio != null ? motivoLimpio : "Solicitud finalizada con informe";
+            comentario = (motivoLimpio != null ? motivoLimpio : "Solicitud finalizada con informe")
+                    + ". Resultado general: " + resultado.getEtiqueta();
         } else if (anterior == EstadoSolicitud.PENDIENTE && nuevo == EstadoSolicitud.EN_PROCESO) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Agenda la entrevista para pasar la solicitud a En Proceso");
@@ -184,8 +199,13 @@ public class SolicitudService {
         }
 
         solicitud.setEstado(nuevo);
+        solicitud.setCerradaEn(nuevo.esTerminal() ? Instant.now() : null);
         registrarHistorial(solicitud, anterior, nuevo, comentario, actual);
         registrarCambioDeEstado(solicitud, anterior, nuevo, motivoLimpio, actual);
+        if (nuevo == EstadoSolicitud.FINALIZADO || nuevo == EstadoSolicitud.CANCELADO) {
+            eventos.publishEvent(new SolicitudCerradaEvento(DatosSolicitudCorreo.de(solicitud),
+                    solicitud.getCandidato().getCorreo(), nuevo == EstadoSolicitud.FINALIZADO));
+        }
         return aResponse(solicitud);
     }
 
@@ -219,16 +239,27 @@ public class SolicitudService {
 
     /**
      * Cancela la entrevista vigente de la solicitud, si tiene una, y borra su evento del
-     * Google Calendar del evaluador que la tenia (duenoCalendario). Devuelve true si habia entrevista.
+     * Google Calendar del evaluador que la tenia (duenoCalendario). Devuelve la entrevista cancelada, o null.
      */
-    private boolean cancelarEntrevistaAgendada(Solicitud solicitud, Usuario duenoCalendario) {
+    private Entrevista cancelarEntrevistaAgendada(Solicitud solicitud, Usuario duenoCalendario) {
         return entrevistaRepository.findBySolicitudIdAndEstado(solicitud.getId(), EstadoEntrevista.AGENDADA)
                 .map(e -> {
                     e.setEstado(EstadoEntrevista.CANCELADA);
                     googleCalendar.quitar(e, duenoCalendario);
-                    return true;
+                    return e;
                 })
-                .orElse(false);
+                .orElse(null);
+    }
+
+    /** Observacion libre en la bitacora (queda con fecha y autor). No cambia el estado. */
+    @Transactional
+    public SolicitudResponse agregarObservacion(Long id, String texto, UsuarioActual actual) {
+        Solicitud solicitud = buscarEntidad(id);
+        verificarAcceso(solicitud, actual);
+        registrarHistorial(solicitud, solicitud.getEstado(), solicitud.getEstado(), "Observación: " + texto.trim(), actual);
+        registro.registrar(actual.id(), TipoAccion.OBSERVACION_AGREGADA,
+                "Agregó una observación a la solicitud " + RegistroAcciones.referencia(solicitud), texto.trim(), solicitud);
+        return aResponse(solicitud);
     }
 
     /** Agrega una linea a la bitacora de la solicitud. Lo usa tambien el servicio de entrevistas. */

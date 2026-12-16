@@ -52,9 +52,9 @@ class AsistenteServiceTest {
     private final AsistenteService servicio = new AsistenteService(clienteIa, solicitudRepository, entrevistaRepository,
             postulacionRepository, ofertaRepository, usuarioRepository);
 
-    private final UsuarioActual analista = new UsuarioActual(1L, "analista@aquachile.test", Rol.ANALISTA_RECLUTAMIENTO);
-    private final UsuarioActual evaluador = new UsuarioActual(2L, "evaluador@aquachile.test", Rol.PROFESIONAL_EVALUADOR);
-    private final UsuarioActual admin = new UsuarioActual(3L, "admin@aquachile.test", Rol.ADMINISTRADOR);
+    private final UsuarioActual analista = new UsuarioActual(1L, "analista@aquachile.cl", Rol.ANALISTA_RECLUTAMIENTO);
+    private final UsuarioActual evaluador = new UsuarioActual(2L, "evaluador@aquachile.cl", Rol.PROFESIONAL_EVALUADOR);
+    private final UsuarioActual admin = new UsuarioActual(3L, "admin@aquachile.cl", Rol.ADMINISTRADOR);
 
     private final Usuario evaluadorUsuario = usuario(2L, "Evaluador Prueba");
 

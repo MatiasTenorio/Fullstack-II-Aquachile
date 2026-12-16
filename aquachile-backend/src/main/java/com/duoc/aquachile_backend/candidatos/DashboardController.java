@@ -21,7 +21,6 @@ public class DashboardController {
     private final DashboardService dashboardService;
 
     @Operation(summary = "Indicadores del inicio según el rol del usuario")
-
     @GetMapping
     public DashboardResponse indicadores(@AuthenticationPrincipal Jwt jwt) {
         return dashboardService.indicadores(UsuarioActual.from(jwt));

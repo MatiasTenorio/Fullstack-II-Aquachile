@@ -2,15 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { ApiError, guardarArchivo } from "../services/api";
-import {
-  ESTADOS_CERRADOS,
-  ESTADOS_ENTREVISTA_UI,
-  ESTADOS_UI,
-  ETIQUETA_MODALIDAD,
-  ROLES,
-  ROLES_CAMBIAN_ESTADO,
-} from "../data/catalogos";
+import { ESTADOS_CERRADOS, ESTADOS_ENTREVISTA_UI, ESTADOS_UI, ETIQUETA_MODALIDAD, ROLES, ROLES_CAMBIAN_ESTADO, RESULTADOS_GENERALES } from "../data/catalogos";
 import { formatearFecha, formatearFechaHora, formatearHora } from "../utils/fechas";
+import CarpetaPrivada from "../components/CarpetaPrivada";
 import CvPreview from "../components/CvPreview";
 import AnalisisIa from "../components/AnalisisIa";
 import EntrevistaForm from "../components/EntrevistaForm";
@@ -88,7 +82,9 @@ export default function DetalleSolicitud() {
   }, [api, id]);
 
   // El CV está protegido con token, así que se baja con fetch y se muestra desde una URL local del navegador.
-  const cvDisponible = solicitud?.cvDisponible ?? false;
+  // La jefatura solo consulta: no descarga CV, informes ni anotaciones (datos privados del proceso)
+  const esJefatura = usuarioActual?.rol === ROLES.JEFATURA;
+  const cvDisponible = (solicitud?.cvDisponible ?? false) && !esJefatura;
   useEffect(() => {
     if (!cvDisponible) {
       setCv(null);
@@ -115,6 +111,12 @@ export default function DetalleSolicitud() {
       if (urlCreada) URL.revokeObjectURL(urlCreada);
     };
   }, [descargar, id, cvDisponible]);
+
+  // Bitácora: observaciones del analista o del evaluador
+  const [observacion, setObservacion] = useState("");
+  const [errorObservacion, setErrorObservacion] = useState("");
+  // Resultado general que se elige al finalizar
+  const [resultado, setResultado] = useState("");
 
   if (cargando) {
     return (
@@ -169,6 +171,7 @@ export default function DetalleSolicitud() {
   const puedeReanudar = esEvaluador && estadoActual === "EN_PAUSA";
   const puedeCancelar = esEvaluador && !cerrada;
   const puedeAsignar = esAnalista && !cerrada && evaluadores.length > 0;
+  const puedeObservar = (esAnalista || esEvaluador) && !cerrada;
 
   // Motivo con el que se pausó o canceló: es el comentario del registro que la dejó en ese estado.
   const registroEstado = (estadoActual === "EN_PAUSA" || estadoActual === "CANCELADO")
@@ -184,8 +187,10 @@ export default function DetalleSolicitud() {
       setSolicitud(actualizada);
       setAccion(null);
       if (mensajeExito) setAviso({ tipo: "success", texto: mensajeExito });
+      return true;
     } catch (e) {
       setAviso({ tipo: "warning", texto: e instanceof ApiError ? e.message : mensajeError });
+      return false;
     } finally {
       setGuardando(false);
     }
@@ -384,6 +389,15 @@ export default function DetalleSolicitud() {
                           {ETIQUETA_MODALIDAD[entrevistaMostrada.modalidad] ?? entrevistaMostrada.modalidad}
                           {entrevistaMostrada.ubicacion && <> · {entrevistaMostrada.ubicacion}</>}
                         </div>
+                        {entrevistaMostrada.meetUrl && (
+                          <div className="small">
+                            <i className="bi bi-camera-video" aria-hidden="true"></i>{" "}
+                            <a href={entrevistaMostrada.meetUrl} target="_blank" rel="noreferrer">{entrevistaMostrada.meetUrl}</a>
+                          </div>
+                        )}
+                        {entrevistaMostrada.invitados?.length > 0 && (
+                          <div className="small text-muted">Invitados adicionales: {entrevistaMostrada.invitados.join(", ")}</div>
+                        )}
                         {entrevistaMostrada.enGoogleCalendar && (
                           <div className="small text-muted">
                             <i className="bi bi-google" aria-hidden="true"></i> En Google Calendar
@@ -435,11 +449,12 @@ export default function DetalleSolicitud() {
               </div>
 
               {accion === "agendar" && (
-                <EntrevistaForm enviando={guardando} onGuardar={agendarEntrevista} onCancelar={() => setAccion(null)} />
+                <EntrevistaForm candidato={solicitud.candidato} enviando={guardando} onGuardar={agendarEntrevista} onCancelar={() => setAccion(null)} />
               )}
               {accion === "reprogramar" && entrevistaVigente && (
                 <EntrevistaForm
                   entrevista={entrevistaVigente}
+                  candidato={solicitud.candidato}
                   enviando={guardando}
                   onGuardar={reprogramarEntrevista}
                   onCancelar={() => setAccion(null)}
@@ -477,7 +492,37 @@ export default function DetalleSolicitud() {
               )}
 
               <div className="seccion">
-                <h3 className="seccion-titulo">Historial</h3>
+                <h3 className="seccion-titulo">Bitácora</h3>
+                {puedeObservar && (
+                  <form className="mb-2" noValidate onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!observacion.trim()) {
+                      setErrorObservacion("Escribe la observación");
+                      return;
+                    }
+                    setErrorObservacion("");
+                    ejecutar(
+                      () => enviarJson(`/solicitudes/${id}/observaciones`, "POST", { texto: observacion.trim() }),
+                      "Observación agregada a la bitácora.",
+                      "No se pudo guardar la observación."
+                    ).then((ok) => ok && setObservacion(""));
+                  }}>
+                    <label htmlFor="observacion" className="form-label small mb-1">Nueva observación</label>
+                    <div className="input-group input-group-sm">
+                      <input id="observacion" className={`form-control ${errorObservacion ? "is-invalid" : ""}`} maxLength={1000}
+                        placeholder="Ej: el candidato pidió entrevista en la tarde" value={observacion}
+                        onChange={(e) => setObservacion(e.target.value)} />
+                      <button type="submit" className="btn btn-outline-secondary" disabled={guardando}>Agregar</button>
+                      {errorObservacion && <div className="invalid-feedback">{errorObservacion}</div>}
+                    </div>
+                  </form>
+                )}
+                {solicitud.resultadoGeneralEtiqueta && (
+                  <p className="small mb-2">Resultado general: <strong>{solicitud.resultadoGeneralEtiqueta}</strong></p>
+                )}
+                {solicitud.atrasada && (
+                  <p className="small text-danger mb-2">Atrasada: el plazo era el {formatearFecha(solicitud.plazo)}.</p>
+                )}
                 <HistorialEstados historial={historial} />
               </div>
             </div>
@@ -537,16 +582,33 @@ export default function DetalleSolicitud() {
                 </>
               )}
               {puedeFinalizar && (
-                <button
-                  type="button"
-                  className="btn btn-sm ActualizarEstado"
-                  style={COLOR_BOTON}
-                  disabled={guardando || !informeDisponible}
-                  title={!informeDisponible ? "Primero sube el informe del psicólogo" : undefined}
-                  onClick={() => cambiarEstado("FINALIZADO", null, "Solicitud finalizada.")}
-                >
-                  Finalizar solicitud
-                </button>
+                <>
+                  <label htmlFor="resultadoGeneral" className="visually-hidden">Resultado general</label>
+                  <select
+                    id="resultadoGeneral"
+                    className="form-select form-select-sm w-auto"
+                    value={resultado}
+                    disabled={!informeDisponible}
+                    onChange={(e) => setResultado(e.target.value)}
+                  >
+                    <option value="">Resultado general...</option>
+                    {Object.entries(RESULTADOS_GENERALES).map(([valor, etiqueta]) => <option key={valor} value={valor}>{etiqueta}</option>)}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-sm ActualizarEstado"
+                    style={COLOR_BOTON}
+                    disabled={guardando || !informeDisponible || !resultado}
+                    title={!informeDisponible ? "Primero sube el informe del psicólogo" : !resultado ? "Elige el resultado general" : undefined}
+                    onClick={() => ejecutar(
+                      () => enviarJson(`/solicitudes/${id}/estado`, "PATCH", { estado: "FINALIZADO", resultado }),
+                      "Solicitud finalizada.",
+                      "No se pudo actualizar el estado."
+                    )}
+                  >
+                    Finalizar solicitud
+                  </button>
+                </>
               )}
               {puedePausar && (
                 <button
@@ -597,12 +659,23 @@ export default function DetalleSolicitud() {
               <h2>Previsualización del CV</h2>
             </header>
             <div className="panel-cuerpo panel-visor">
-              {!cvDisponible && <p className="text-muted">Esta solicitud no tiene un CV adjunto.</p>}
+              {!cvDisponible && (
+                <p className="text-muted">
+                  {esJefatura ? "El CV es privado: solo lo ven el analista y el evaluador responsable." : "Esta solicitud no tiene un CV adjunto."}
+                </p>
+              )}
               {cargandoCv && <p className="text-muted">Cargando CV...</p>}
               {errorCv && <div className="alert alert-danger py-2">{errorCv}</div>}
               {cv && <CvPreview url={cv.url} nombreArchivo={cv.nombre} />}
             </div>
           </section>
+          {!esJefatura && <CarpetaPrivada
+            ruta={`/solicitudes/${id}`}
+            recargar={`${solicitud.informeNombreArchivo}-${solicitud.anotacionesNombreArchivo}-${solicitud.anotacionesAutorizadasEn}`}
+            solicitudId={id}
+            puedeSubirAnotaciones={esEvaluador && estadoActual === "EN_PROCESO"}
+            onActualizada={setSolicitud}
+          />}
         </div>
       </div>
     </div>

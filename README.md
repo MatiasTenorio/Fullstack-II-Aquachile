@@ -12,19 +12,21 @@ Proyecto de la asignatura **DSY1104 – Desarrollo Full Stack II** (DuocUC). Tod
 | API | https://aquachile-duoc-api.onrender.com |
 | Documentación de la API (Swagger) | https://aquachile-duoc-api.onrender.com/swagger-ui.html |
 
-> El plan gratuito de Render "duerme" el servidor cuando no se usa. La primera carga puede tardar cerca de un minuto.
-
 ---
 
-## ¿Qué hace?
+## Que es lo que hace la app?
 
-1. **La empresa publica ofertas** de trabajo en un portal público.
-2. **Las personas postulan** desde el portal y adjuntan su CV. No necesitan cuenta.
-3. **El analista revisa las postulaciones.** Puede pedir un análisis del CV con IA como apoyo y luego decide si crea una solicitud de evaluación.
-4. **El evaluador agenda la entrevista.** Se copia sola a su Google Calendar.
-5. **El evaluador sube el informe** y la solicitud queda finalizada.
+1. La empresa publica ofertas de trabajo en un portal público.
 
-Cada paso queda registrado: quién lo hizo y cuándo.
+2. Las personas postulan desde el portal y adjuntan su CV. No necesitan cuenta.
+
+3. El analista revisa las postulaciones. Puede pedir un análisis del CV con IA como apoyo y luego decide si crea una solicitud de evaluación.
+
+4. El evaluador agenda la entrevista. Se copia sola a su Google Calendar.
+
+5. El evaluador sube el informe y la solicitud queda finalizada.
+
+Los pasos y acciones quedan registradas dentro del historial de acciones del Administrador.
 
 ### Estados de una solicitud
 
@@ -41,7 +43,8 @@ Una solicitud también se puede **pausar** (y luego reanudar) o **cancelar**.
 | --- | --- |
 | Analista de Reclutamiento | Publica ofertas, revisa postulaciones, registra candidatos y crea solicitudes asignadas a un evaluador. |
 | Profesional Evaluador | Ve solo sus solicitudes, agenda entrevistas y sube el informe. |
-| Administrador | Crea cuentas, asigna roles, activa o desactiva usuarios y revisa el historial de acciones. |
+| Administrador | Crea cuentas, asigna roles, activa o desactiva usuarios y revisa el historial de acciones y de correos. |
+| Jefatura | Solo consulta: panel de gestión con indicadores, carga por evaluador y casos atrasados. |
 
 ---
 
@@ -54,8 +57,14 @@ Una solicitud también se puede **pausar** (y luego reanudar) o **cancelar**.
   - Análisis orientativo del CV. Antes de enviarlo se ocultan los datos personales y la persona ve exactamente qué se enviará. La IA no decide: la decisión siempre es humana.
   - Asistente que responde dudas sobre cómo usar el sistema.
   - Aviso cuando se está acabando el uso gratuito del día.
-- **Correos automáticos** (Brevo) para códigos de acceso y avisos.
+- **Correos automáticos con Resend**: confirmación al postulante, aviso al analista, asignación, entrevista, cierre y rechazo respetuoso. Cada envío queda registrado con su resultado.
 - **Archivos en Google Drive**: CV e informes.
+- **Carpeta privada por postulación**: se crea sola al postular (nombre del postulante + código único, por ejemplo `AQ-7K3M9Q`) y guarda el CV, el informe y las anotaciones o transcripción de la entrevista (solo con la autorización del candidato).
+- **Entrevistas con Google Meet**: al agendar se crea el evento en Google Calendar con enlace de Meet y se invita al candidato y a los participantes elegidos.
+- **Tablero Kanban** para mover las solicitudes entre estados, con bitácora de observaciones y resultado general al finalizar.
+- **Panel de gestión** para jefatura: indicadores, gráficos, carga por evaluador, plazos y casos atrasados.
+- **Acceso corporativo**: solo cuentas @aquachile.cl, con una simulación del flujo de Microsoft Entra ID.
+- **Tutorial guiado** para cada perfil interno.
 - **Dashboard** con indicadores del proceso.
 - **Historial de acciones** de cada usuario.
 - **Seguridad:** inicio de sesión con token (JWT), permisos por rol y contraseñas definidas con un código enviado por correo.
@@ -64,15 +73,13 @@ Una solicitud también se puede **pausar** (y luego reanudar) o **cancelar**.
 
 ## Tecnologías
 
-| Parte | Tecnología |
-| --- | --- |
-| Frontend | React 19, Vite, Bootstrap 5, React Router |
-| Backend | Java 21, Spring Boot 4, Spring Security (JWT) |
-| Base de datos | PostgreSQL (Neon en la nube), migraciones con Flyway |
-| Servicios externos | Groq (IA), Brevo (correo), Google Calendar y Google Drive |
-| Documentación de la API | Swagger (springdoc-openapi) |
-| Pruebas | JUnit 5, MockMvc y JaCoCo (backend) · Vitest y Testing Library (frontend) |
-| Despliegue | Render (frontend y backend en Docker) + Neon (base de datos) |
+* Frontend:                React 19, Vite, Bootstrap 5, React Router 
+* Backend:                 Java 21, Spring Boot 4, Spring Security (JWT) 
+* Base de datos:           PostgreSQL (Neon en la nube), migraciones con Flyway 
+* Servicios externos:      Groq (IA), Resend (correo), Google Calendar + Meet y Google Drive
+* Documentación de la API: Swagger (springdoc-openapi) 
+* Pruebas:                 JUnit 5, MockMvc y JaCoCo (backend) · Vitest y Testing Library (frontend) 
+* Despliegue:              Render (frontend y backend en Docker) + Neon (base de datos) 
 
 ---
 
@@ -103,7 +110,7 @@ render.yaml           Configuración del despliegue en Render
 docker compose up -d postgres
 ```
 
-**2. Configurar las claves (solo la primera vez)**
+**2. Configurar las claves**
 
 Crea el archivo `aquachile-backend/src/main/resources/application-local.properties`. Este archivo **no se sube a Git** porque guarda claves privadas. Sin él la aplicación funciona igual, pero sin IA, correo ni Google:
 
@@ -139,9 +146,10 @@ Abre http://localhost:5173.
 
 | Rol | Correo |
 | --- | --- |
-| Analista | analista@aquachile.test |
-| Evaluador | evaluador@aquachile.test |
-| Administrador | admin@aquachile.test |
+| Analista | analista@aquachile.cl |
+| Evaluador | evaluador@aquachile.cl |
+| Administrador | admin@aquachile.cl |
+| Jefatura | jefatura@aquachile.cl |
 
 La contraseña de prueba la entrega el equipo. Son cuentas solo para la demostración: se desactivarán después de la evaluación.
 
@@ -151,8 +159,8 @@ La contraseña de prueba la entrega el equipo. Son cuentas solo para la demostra
 
 | Parte | Cantidad | Cobertura de líneas | Comando |
 | --- | --- | --- | --- |
-| Backend | 78 | 94 % | `.\mvnw verify` (en `aquachile-backend`) |
-| Frontend | 174 | 92 % | `npm run coverage` (en `aquachile-frontend`) |
+| Backend | 96 | 94 % | `.\mvnw verify` (en `aquachile-backend`) |
+| Frontend | 209 | 93 % | `npm run coverage` (en `aquachile-frontend`) |
 
 Ambos comandos fallan si la cobertura baja del mínimo exigido (85 %). Las pruebas del backend necesitan la base de datos local encendida.
 
@@ -165,7 +173,7 @@ npx vitest run src/pages/Calendario.test.jsx
 
 ---
 
-## Documentación de la API
+## Documentación de Swagger
 
 Con el backend encendido, abre `/swagger-ui.html`:
 
@@ -180,19 +188,10 @@ Para probar los endpoints protegidos:
 
 ---
 
-## Despliegue
+## Despliegue de la aplicacion
 
-El archivo `render.yaml` crea en Render los dos servicios:
+El archivo `render.yaml` crea en Render los dos servicios del backend y frontend.
 
-- el **frontend** como sitio estático;
-- el **backend** con Docker.
+La base de datos está en Neon. Cada cambio que se sube a la rama `develop` se publica automáticamente.
 
-La base de datos está en **Neon**. Cada cambio que se sube a la rama `develop` se publica automáticamente.
-
-Las claves (base de datos, JWT, Groq, Brevo y Google) se cargan como variables de entorno en Render, nunca en el repositorio.
-
----
-
-## Documentación del proyecto
-
-La documentación detallada (despliegue paso a paso, IA, Google Calendar, pruebas y Swagger) y el registro de cambios están en la carpeta compartida del equipo en Google Drive.
+Las claves (base de datos, JWT, Groq, Resend y Google) se cargan como variables de entorno en Render, nunca en el repositorio.

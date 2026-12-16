@@ -40,7 +40,6 @@ public class OfertaController {
     }
 
     @Operation(summary = "Ver una oferta")
-
     @GetMapping("/{id}")
     public OfertaResponse obtener(@PathVariable Long id) {
         return ofertaService.obtener(id);
@@ -55,7 +54,6 @@ public class OfertaController {
     }
 
     @Operation(summary = "Editar una oferta")
-
     @PutMapping("/{id}")
     public OfertaResponse actualizar(@PathVariable Long id, @Valid @RequestBody OfertaRequest request,
                                      @AuthenticationPrincipal Jwt jwt) {
@@ -70,8 +68,14 @@ public class OfertaController {
         return ofertaService.cambiarPublicacion(id, request.publicada(), UsuarioActual.from(jwt));
     }
 
-    @Operation(summary = "Eliminar una oferta sin postulaciones")
+    @Operation(summary = "Cerrar la oferta por falta de cupos o decisión administrativa")
+    @PatchMapping("/{id}/cierre")
+    public OfertaResponse cerrar(@PathVariable Long id, @Valid @RequestBody CierreRequest request,
+                                 @AuthenticationPrincipal Jwt jwt) {
+        return ofertaService.cerrar(id, request, UsuarioActual.from(jwt));
+    }
 
+    @Operation(summary = "Eliminar una oferta sin postulaciones")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void eliminar(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {

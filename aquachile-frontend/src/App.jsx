@@ -7,6 +7,10 @@ import HistorialSolicitudes from './pages/HistorialSolicitudes';
 import DetalleSolicitud from './pages/DetalleSolicitud';
 import Candidatos from './pages/Candidatos';
 import Usuarios from './pages/Usuarios';
+import CorreosEnviados from './pages/CorreosEnviados';
+import Gestion from './pages/Gestion';
+import Tablero from './pages/Tablero';
+import AccesoCorporativo from './pages/AccesoCorporativo';
 import HistorialAcciones from './pages/HistorialAcciones';
 import Dashboard from './pages/Dashboard';
 import Calendario from './pages/Calendario';
@@ -35,6 +39,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Inicio />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/acceso-corporativo" element={<AccesoCorporativo />} />
           <Route path="/restablecer-password" element={<RestablecerPassword />} />
 
           {/* Portal público de empleos: no requiere sesión */}
@@ -57,8 +62,17 @@ function App() {
 
             <Route element={<ProtectedRoute roles={[ROLES.ANALISTA, ROLES.EVALUADOR]} />}>
               <Route path="/calendario" element={<Calendario />} />
+            </Route>
+
+            {/* La jefatura consulta solicitudes, tablero y gestión, pero no modifica nada */}
+            <Route element={<ProtectedRoute roles={[ROLES.ANALISTA, ROLES.EVALUADOR, ROLES.JEFATURA]} />}>
               <Route path="/solicitudes" element={<HistorialSolicitudes />} />
               <Route path="/solicitudes/:id" element={<DetalleSolicitud />} />
+              <Route path="/tablero" element={<Tablero />} />
+            </Route>
+
+            <Route element={<ProtectedRoute roles={[ROLES.ANALISTA, ROLES.JEFATURA]} />}>
+              <Route path="/gestion" element={<Gestion />} />
             </Route>
 
             <Route element={<ProtectedRoute roles={[ROLES.ANALISTA]} />}>
@@ -77,6 +91,7 @@ function App() {
             <Route element={<ProtectedRoute roles={[ROLES.ADMIN]} />}>
               <Route path="/usuarios" element={<Usuarios />} />
               <Route path="/acciones" element={<HistorialAcciones />} />
+              <Route path="/correos" element={<CorreosEnviados />} />
               <Route path="/acciones/:usuarioId" element={<HistorialAcciones />} />
             </Route>
           </Route>

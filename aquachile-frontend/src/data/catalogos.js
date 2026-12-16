@@ -43,12 +43,14 @@ export const ROLES = {
   ANALISTA: 'ANALISTA_RECLUTAMIENTO',
   EVALUADOR: 'PROFESIONAL_EVALUADOR',
   ADMIN: 'ADMINISTRADOR',
+  JEFATURA: 'JEFATURA',
 };
 
 export const ETIQUETA_ROL = {
   ANALISTA_RECLUTAMIENTO: 'Analista de Reclutamiento',
   PROFESIONAL_EVALUADOR: 'Profesional Evaluador',
   ADMINISTRADOR: 'Administrador',
+  JEFATURA: 'Jefatura',
 };
 
 // Categorías del historial de acciones (pantalla del administrador). Clave = valor que envía el backend.
@@ -69,6 +71,18 @@ export const ESTADOS_OFERTA_UI = {
   BORRADOR: { etiqueta: 'Borrador', bg: '#e9ecef', text: '#495057' },
   PUBLICADA: { etiqueta: 'Publicada', bg: '#d1e7dd', text: '#0f5132' },
   DESPUBLICADA: { etiqueta: 'Retirada', bg: '#f8d7da', text: '#842029' },
+  CERRADA: { etiqueta: 'Cerrada', bg: '#d3d3d4', text: '#141619' },
+};
+export const MOTIVOS_CIERRE_OFERTA = {
+  SIN_CUPOS: 'Se completaron los cupos',
+  DECISION_ADMINISTRATIVA: 'Decisión administrativa',
+};
+
+// Resultado general que el evaluador indica al finalizar (resumen para la gestión; no lo ve el candidato)
+export const RESULTADOS_GENERALES = {
+  RECOMENDABLE: 'Recomendable',
+  RECOMENDABLE_CON_OBSERVACIONES: 'Recomendable con observaciones',
+  NO_RECOMENDABLE: 'No recomendable',
 };
 export const ESTADOS_POSTULACION_UI = {
   RECIBIDA: { etiqueta: 'Recibida', bg: '#cfe2ff', text: '#084298' },
@@ -96,3 +110,10 @@ export const ETIQUETA_RESULTADO = {
   RECOMENDADO_CON_OBSERVACIONES: 'Recomendado con observaciones',
   NO_RECOMENDADO: 'No recomendado',
 };
+
+// Dominio corporativo de las cuentas internas (simulado en el prototipo; en producción lo validaría Microsoft Entra ID)
+export const DOMINIO_CORPORATIVO = 'aquachile.cl';
+
+export function esCorreoCorporativo(email) {
+  return (email ?? '').trim().toLowerCase().endsWith(`@${DOMINIO_CORPORATIVO}`);
+}

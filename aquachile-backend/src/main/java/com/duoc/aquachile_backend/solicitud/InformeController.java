@@ -27,7 +27,6 @@ public class InformeController {
     private final InformeService informeService;
 
     @Operation(summary = "Subir el informe del psicólogo (PDF, DOC o DOCX, máx. 5 MB). Solo el evaluador asignado")
-
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize(Permisos.SOLO_EVALUADOR)
     public SolicitudResponse subir(@PathVariable Long solicitudId,
@@ -37,7 +36,6 @@ public class InformeController {
     }
 
     @Operation(summary = "Descargar el informe de la solicitud")
-
     @GetMapping
     @PreAuthorize(Permisos.ANALISTA_O_EVALUADOR)
     public ResponseEntity<byte[]> descargar(@PathVariable Long solicitudId, @AuthenticationPrincipal Jwt jwt) {

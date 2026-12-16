@@ -50,5 +50,16 @@ public record OfertaRequest(
         Long sueldoMin,
 
         @Positive(message = "El sueldo máximo debe ser mayor que 0")
-        Long sueldoMax) {
+        Long sueldoMax,
+        /** Ultimo dia para postular (opcional). */
+        @jakarta.validation.constraints.FutureOrPresent(message = "La fecha de cierre no puede estar en el pasado")
+        java.time.LocalDate fechaCierre) {
+
+    /** Compatibilidad: oferta sin fecha de cierre. */
+    public OfertaRequest(String cargo, String familiaCargo, String ubicacion, Modalidad modalidad, Integer cupos,
+                         String descripcion, String funciones, String requisitos, String beneficios, Long sueldoMin,
+                         Long sueldoMax) {
+        this(cargo, familiaCargo, ubicacion, modalidad, cupos, descripcion, funciones, requisitos, beneficios,
+                sueldoMin, sueldoMax, null);
+    }
 }

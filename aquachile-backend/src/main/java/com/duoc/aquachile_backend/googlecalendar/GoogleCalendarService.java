@@ -2,16 +2,23 @@ package com.duoc.aquachile_backend.googlecalendar;
 
 import com.duoc.aquachile_backend.auditoria.RegistroAcciones;
 import com.duoc.aquachile_backend.auditoria.TipoAccion;
+import com.duoc.aquachile_backend.auth.DominioCorporativo;
 import com.duoc.aquachile_backend.auth.Usuario;
 import com.duoc.aquachile_backend.auth.UsuarioActual;
 import com.duoc.aquachile_backend.auth.UsuarioRepository;
 import com.duoc.aquachile_backend.entrevista.Entrevista;
 import com.duoc.aquachile_backend.entrevista.EntrevistaRepository;
 import com.duoc.aquachile_backend.entrevista.EstadoEntrevista;
+import com.duoc.aquachile_backend.entrevista.Modalidad;
 import com.duoc.aquachile_backend.solicitud.Solicitud;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -54,6 +61,7 @@ public class GoogleCalendarService {
     private final JwtDecoder jwtDecoder;
     private final RegistroAcciones registro;
     private final EntrevistaRepository entrevistaRepository;
+    private final DominioCorporativo dominio;
 
     /** Tokens de acceso vigentes por usuario, para no pedir uno nuevo a Google en cada operacion. */
     private final Map<Long, TokenEnMemoria> tokens = new ConcurrentHashMap<>();
@@ -148,23 +156,6 @@ public class GoogleCalendarService {
             log.error("No se pudo completar la conexion con Google Calendar: {}", e.getMessage());
             return destino("error");
         }
-    }
-
-    /** Quita la conexion. Los eventos que ya estan en Google Calendar no se borran. */
-    @Transactional
-    public GoogleCalendarEstadoResponse desconectar(UsuarioActual actual) {
-        conexionRepository.findByUsuarioId(actual.id()).ifPresent(conexion -> {
-            try {
-                google.revocar(cifrador.descifrar(conexion.getRefreshTokenCifrado()));
-            } catch (RuntimeException e) {
-                log.warn("No se pudo revocar el permiso en Google (se quita la conexion igual): {}", e.getMessage());
-            }
-            conexionRepository.delete(conexion);
-            tokens.remove(actual.id());
-            registro.registrar(actual, TipoAccion.GOOGLE_DESCONECTADO, "Desconectó su cuenta de Google Calendar"
-                    + (conexion.getGoogleEmail() != null ? " (" + conexion.getGoogleEmail() + ")" : ""));
-        });
-        return new GoogleCalendarEstadoResponse(config.isListo(), false, null);
     }
 
     /**
@@ -266,12 +257,22 @@ public class GoogleCalendarService {
         conexionDe(dueno).ifPresent(conexion -> {
             try {
                 String accessToken = tokenDeAcceso(conexion);
-                Map<String, Object> evento = construirEvento(entrevista);
                 String eventoId = entrevista.getGoogleEventId();
-                if (eventoId != null && google.actualizarEvento(accessToken, eventoId, evento)) {
-                    return;
+                Map<String, Object> resultado = null;
+                if (eventoId != null) {
+                    resultado = google.actualizarEvento(accessToken, eventoId, construirEvento(entrevista, false, conexion));
                 }
-                entrevista.setGoogleEventId(google.crearEvento(accessToken, evento));
+                if (resultado == null) {
+                    // Nuevo, o lo borraron desde Google: se crea otra vez (con un Meet nuevo si es online)
+                    resultado = google.crearEvento(accessToken, construirEvento(entrevista, true, conexion));
+                    entrevista.setGoogleEventId(resultado.get("id").toString());
+                }
+                Object meet = resultado.get("hangoutLink");
+                if (entrevista.getModalidad() != Modalidad.ONLINE) {
+                    entrevista.setMeetUrl(null);
+                } else if (meet != null) {
+                    entrevista.setMeetUrl(meet.toString());
+                }
             } catch (GoogleAutorizacionRevocadaException e) {
                 olvidar(conexion);
             } catch (RuntimeException e) {
@@ -331,8 +332,12 @@ public class GoogleCalendarService {
                 Instant.now().plusSeconds(recibidos.expiraEnSegundos())));
     }
 
-    /** Datos del evento. No se agregan invitados: los correos de los candidatos son ficticios. */
-    private Map<String, Object> construirEvento(Entrevista entrevista) {
+    /**
+     * Datos del evento. Invitados: el candidato y los participantes elegidos al agendar. Nunca se invita
+     * a direcciones del dominio corporativo simulado (@aquachile.cl, de la empresa real) ni a dominios de
+     * prueba. Si es online se pide un enlace de Google Meet (solo al crear o si aun no tiene).
+     */
+    private Map<String, Object> construirEvento(Entrevista entrevista, boolean nuevo, GoogleConexion conexion) {
         Solicitud solicitud = entrevista.getSolicitud();
         Map<String, Object> evento = new LinkedHashMap<>();
         evento.put("summary", "Entrevista psicolaboral: " + solicitud.getCandidato().getNombre());
@@ -340,12 +345,47 @@ public class GoogleCalendarService {
                 + "\nFamilia de cargo: " + solicitud.getFamiliaCargo()
                 + "\nSolicitud: " + config.getFrontendUrl() + "/solicitudes/" + solicitud.getId()
                 + "\n\nEvento creado desde el sistema de evaluaciones psicolaborales de AquaChile.");
-        if (entrevista.getUbicacion() != null) {
-            evento.put("location", entrevista.getUbicacion());
-        }
+        boolean online = entrevista.getModalidad() == Modalidad.ONLINE;
+        String lugar = entrevista.getUbicacion() != null ? entrevista.getUbicacion() : (online ? "Google Meet" : "");
+        evento.put("location", lugar);
         evento.put("start", Map.of("dateTime", entrevista.getInicio().toString()));
         evento.put("end", Map.of("dateTime", entrevista.getFin().toString()));
+        evento.put("attendees", invitados(entrevista, conexion.getGoogleEmail()).stream()
+                .map(email -> Map.of("email", email)).toList());
+        if (online && (nuevo || entrevista.getMeetUrl() == null)) {
+            evento.put("conferenceData", Map.of("createRequest", Map.of(
+                    "requestId", "aquachile-" + UUID.randomUUID(),
+                    "conferenceSolutionKey", Map.of("type", "hangoutsMeet"))));
+        } else if (!online && entrevista.getMeetUrl() != null) {
+            evento.put("conferenceData", null); // paso a presencial: se quita el Meet
+        }
         return evento;
+    }
+
+    /** Correos que se invitan al evento (sin repetir, sin el organizador y sin direcciones protegidas). */
+    List<String> invitados(Entrevista entrevista, String organizador) {
+        LinkedHashSet<String> correos = new LinkedHashSet<>();
+        correos.add(entrevista.getSolicitud().getCandidato().getCorreo());
+        if (entrevista.getInvitados() != null) {
+            for (String correo : entrevista.getInvitados().split(",")) {
+                correos.add(correo);
+            }
+        }
+        List<String> resultado = new ArrayList<>();
+        for (String correo : correos) {
+            String limpio = correo == null ? "" : correo.trim().toLowerCase(Locale.ROOT);
+            if (limpio.contains("@") && !limpio.equalsIgnoreCase(organizador) && !protegido(limpio)) {
+                resultado.add(limpio);
+            }
+        }
+        return resultado;
+    }
+
+    private boolean protegido(String email) {
+        String dominioCorreo = email.substring(email.lastIndexOf('@') + 1);
+        return dominio.esCorporativo(email) || dominioCorreo.endsWith("." + dominio.getDominio())
+                || dominioCorreo.endsWith(".test") || dominioCorreo.endsWith(".example")
+                || dominioCorreo.endsWith(".invalid") || dominioCorreo.equals("localhost");
     }
 
     private void exigirHabilitado() {
@@ -356,6 +396,7 @@ public class GoogleCalendarService {
     }
 
     private String destino(String resultado) {
-        return config.getFrontendUrl() + "/calendario?google=" + resultado;
+        // La conexion se pide al iniciar sesion: al volver de Google se llega al inicio del sistema
+        return config.getFrontendUrl() + "/dashboard?google=" + resultado;
     }
 }

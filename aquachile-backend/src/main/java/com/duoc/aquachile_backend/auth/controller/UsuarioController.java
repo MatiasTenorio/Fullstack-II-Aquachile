@@ -43,7 +43,6 @@ public class UsuarioController {
     private final HistorialAccionesService historialAccionesService;
 
     @Operation(summary = "Listar cuentas de usuario (administrador)")
-
     @GetMapping
     @PreAuthorize(Permisos.SOLO_ADMIN)
     public List<UsuarioAdminResponse> listar() {
@@ -59,7 +58,6 @@ public class UsuarioController {
     }
 
     @Operation(summary = "Crear una cuenta (administrador)")
-
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize(Permisos.SOLO_ADMIN)
@@ -82,7 +80,6 @@ public class UsuarioController {
     }
 
     @Operation(summary = "Cambiar rol, nombre o estado activo de una cuenta (administrador)")
-
     @PatchMapping("/{id}")
     @PreAuthorize(Permisos.SOLO_ADMIN)
     public UsuarioAdminResponse actualizar(@PathVariable Long id,

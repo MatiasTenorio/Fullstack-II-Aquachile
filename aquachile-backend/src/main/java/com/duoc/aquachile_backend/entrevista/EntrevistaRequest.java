@@ -4,7 +4,9 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Email;
 import java.time.Instant;
+import java.util.List;
 
 /** Datos para agendar o reprogramar una entrevista. */
 public record EntrevistaRequest(
@@ -20,5 +22,13 @@ public record EntrevistaRequest(
         Modalidad modalidad,
 
         @Size(max = 300, message = "El enlace o lugar no puede superar los 300 caracteres")
-        String ubicacion) {
+        String ubicacion,
+        /** Participantes adicionales (correos) que recibiran la invitacion de Google Calendar. */
+        @Size(max = 5, message = "Puedes invitar como maximo a 5 participantes adicionales")
+        List<@Email(message = "Uno de los participantes no tiene un correo valido") String> invitados) {
+
+    /** Compatibilidad: agendar sin participantes adicionales. */
+    public EntrevistaRequest(Instant inicio, Integer duracionMinutos, Modalidad modalidad, String ubicacion) {
+        this(inicio, duracionMinutos, modalidad, ubicacion, null);
+    }
 }

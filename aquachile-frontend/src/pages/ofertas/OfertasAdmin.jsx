@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../services/api';
-import { ESTADOS_OFERTA_UI, MODALIDADES_OFERTA, ROLES } from '../../data/catalogos';
+import { ESTADOS_OFERTA_UI, MODALIDADES_OFERTA, MOTIVOS_CIERRE_OFERTA, ROLES } from '../../data/catalogos';
 import { formatearSueldo } from '../../utils/formato';
 import { formatearFecha } from '../../utils/fechas';
 
@@ -54,6 +54,32 @@ function OfertasAdmin() {
       setAviso({ tipo: 'success', texto: publicada ? `"${oferta.cargo}" quedó publicada en el portal.` : `"${oferta.cargo}" se retiró del portal.` });
     } catch (e) {
       setAviso({ tipo: 'danger', texto: e instanceof ApiError ? e.message : 'No se pudo cambiar la publicación.' });
+    } finally {
+      setOcupadoId(null);
+    }
+  };
+
+  // Cierre por falta de cupos o decisión administrativa (formulario en la misma fila)
+  const [cerrando, setCerrando] = useState(null); // { id, motivo, comentario, error }
+  const cerrar = async (e, oferta) => {
+    e.preventDefault();
+    if (!cerrando.motivo) {
+      setCerrando((prev) => ({ ...prev, error: 'Elige el motivo del cierre' }));
+      return;
+    }
+    setAviso(null);
+    setOcupadoId(oferta.id);
+    try {
+      const actualizada = await api(`/ofertas/${oferta.id}/cierre`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ motivo: cerrando.motivo, comentario: cerrando.comentario.trim() || null }),
+      });
+      setOfertas((prev) => prev.map((o) => (o.id === actualizada.id ? actualizada : o)));
+      setCerrando(null);
+      setAviso({ tipo: 'success', texto: `"${oferta.cargo}" quedó cerrada y ya no recibe postulaciones.` });
+    } catch (err) {
+      setAviso({ tipo: 'danger', texto: err instanceof ApiError ? err.message : 'No se pudo cerrar la oferta.' });
     } finally {
       setOcupadoId(null);
     }
@@ -148,8 +174,13 @@ function OfertasAdmin() {
                   <td>
                     <span className="badge rounded-pill px-3 py-2" style={{ backgroundColor: ui.bg, color: ui.text }}>{ui.etiqueta}</span>
                     {o.fechaPublicacion && <div className="small text-muted mt-1">Desde {formatearFecha(o.fechaPublicacion.slice(0, 10))}</div>}
+                    {o.fechaCierre && o.estado !== 'CERRADA' && <div className="small text-muted">Hasta {formatearFecha(o.fechaCierre)}</div>}
+                    {o.estado === 'CERRADA' && (
+                      <div className="small text-muted mt-1">{o.motivoCierreEtiqueta}{o.comentarioCierre && `: ${o.comentarioCierre}`}</div>
+                    )}
                   </td>
                   <td className="text-end text-nowrap">
+                    {o.estado === 'CERRADA' ? null : <>
                     <Link to={`/ofertas/${o.id}/editar`} className="btn btn-sm btn-outline-secondary me-1">Editar</Link>
                     {o.estado === 'PUBLICADA' ? (
                       <button type="button" className="btn btn-sm btn-outline-secondary me-1" disabled={ocupado} onClick={() => cambiarPublicacion(o, false)}>
@@ -160,10 +191,35 @@ function OfertasAdmin() {
                         Publicar
                       </button>
                     )}
+                    {o.estado !== 'BORRADOR' && (
+                      <button type="button" className="btn btn-sm btn-outline-dark me-1" disabled={ocupado}
+                        onClick={() => setCerrando({ id: o.id, motivo: '', comentario: '', error: '' })}>
+                        Cerrar
+                      </button>
+                    )}
+                    </>}
                     {o.postulaciones === 0 && (
                       <button type="button" className="btn btn-sm btn-outline-danger" aria-label={`Eliminar ${o.cargo}`} disabled={ocupado} onClick={() => eliminar(o)}>
                         <i className="bi bi-trash" aria-hidden="true"></i>
                       </button>
+                    )}
+                    {cerrando?.id === o.id && (
+                      <form className="text-start mt-2 p-2 border rounded bg-light" noValidate onSubmit={(e) => cerrar(e, o)} aria-label={`Cerrar ${o.cargo}`}>
+                        <label htmlFor={`motivo-${o.id}`} className="form-label small mb-1">Motivo del cierre</label>
+                        <select id={`motivo-${o.id}`} className={`form-select form-select-sm ${cerrando.error ? 'is-invalid' : ''}`}
+                          value={cerrando.motivo} onChange={(e) => setCerrando((prev) => ({ ...prev, motivo: e.target.value, error: '' }))}>
+                          <option value="">Elige un motivo</option>
+                          {Object.entries(MOTIVOS_CIERRE_OFERTA).map(([valor, etiqueta]) => <option key={valor} value={valor}>{etiqueta}</option>)}
+                        </select>
+                        {cerrando.error && <div className="invalid-feedback">{cerrando.error}</div>}
+                        <label htmlFor={`comentario-${o.id}`} className="form-label small mb-1 mt-2">Comentario (opcional)</label>
+                        <input id={`comentario-${o.id}`} className="form-control form-control-sm" maxLength={300} value={cerrando.comentario}
+                          onChange={(e) => setCerrando((prev) => ({ ...prev, comentario: e.target.value }))} />
+                        <div className="d-flex gap-2 justify-content-end mt-2">
+                          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setCerrando(null)}>Volver</button>
+                          <button type="submit" className="btn btn-sm btn-dark" disabled={ocupado}>Cerrar oferta</button>
+                        </div>
+                      </form>
                     )}
                   </td>
                 </tr>

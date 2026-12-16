@@ -11,5 +11,11 @@ public record CambiarEstadoRequest(
         EstadoSolicitud estado,
 
         @Size(max = 500, message = "El motivo no puede superar los 500 caracteres")
-        String motivo) {
+        String motivo,
+        /** Obligatorio al finalizar. */
+        com.duoc.aquachile_backend.solicitud.ResultadoGeneral resultado) {
+
+    public CambiarEstadoRequest(EstadoSolicitud estado, String motivo) {
+        this(estado, motivo, null);
+    }
 }

@@ -4,6 +4,8 @@ import com.duoc.aquachile_backend.auditoria.RegistroAcciones;
 import com.duoc.aquachile_backend.auditoria.TipoAccion;
 import com.duoc.aquachile_backend.auth.Rol;
 import com.duoc.aquachile_backend.auth.UsuarioActual;
+import com.duoc.aquachile_backend.correo.TipoCorreo;
+import com.duoc.aquachile_backend.notificaciones.EntrevistaEvento;
 import com.duoc.aquachile_backend.googlecalendar.EventoGoogle;
 import com.duoc.aquachile_backend.googlecalendar.GoogleCalendarService;
 import com.duoc.aquachile_backend.googlecalendar.SincronizacionResponse;
@@ -15,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +37,7 @@ public class EntrevistaService {
     private final SolicitudService solicitudService;
     private final GoogleCalendarService googleCalendar;
     private final RegistroAcciones registro;
+    private final ApplicationEventPublisher eventos;
 
     /** Agenda la entrevista. Si la solicitud estaba pendiente, pasa a En Proceso. */
     @Transactional
@@ -64,6 +68,7 @@ public class EntrevistaService {
         registro.registrar(actual, TipoAccion.ENTREVISTA_AGENDADA, "Agendó la entrevista de la solicitud "
                 + RegistroAcciones.referencia(solicitud) + " para el " + SolicitudService.formatear(entrevista.getInicio())
                 + " (" + describir(entrevista) + ")", solicitud);
+        eventos.publishEvent(EntrevistaEvento.de(TipoCorreo.ENTREVISTA_AGENDADA, entrevista));
         return solicitudService.aResponse(solicitud);
     }
 
@@ -82,6 +87,7 @@ public class EntrevistaService {
         registro.registrar(actual, TipoAccion.ENTREVISTA_REPROGRAMADA, "Reprogramó la entrevista de la solicitud "
                 + RegistroAcciones.referencia(solicitud) + " del " + SolicitudService.formatear(inicioAnterior)
                 + " al " + SolicitudService.formatear(entrevista.getInicio()), solicitud);
+        eventos.publishEvent(EntrevistaEvento.de(TipoCorreo.ENTREVISTA_REPROGRAMADA, entrevista));
         return solicitudService.aResponse(solicitud);
     }
 
@@ -144,6 +150,7 @@ public class EntrevistaService {
                         + " cancelada: se eliminó el evento desde Google Calendar", actual);
         registro.registrar(actual, TipoAccion.ENTREVISTA_CANCELADA, "Canceló desde Google Calendar la entrevista de la solicitud "
                 + RegistroAcciones.referencia(solicitud) + " del " + SolicitudService.formatear(entrevista.getInicio()), solicitud);
+        eventos.publishEvent(EntrevistaEvento.de(TipoCorreo.ENTREVISTA_CANCELADA, entrevista));
     }
 
     /** Devuelve true si se aplico la hora de Google; false si se mantuvo la de AquaChile. */
@@ -167,6 +174,7 @@ public class EntrevistaService {
         registro.registrar(actual, TipoAccion.ENTREVISTA_REPROGRAMADA, "Reprogramó desde Google Calendar la entrevista de la solicitud "
                 + RegistroAcciones.referencia(solicitud) + " del " + SolicitudService.formatear(inicioAnterior)
                 + " al " + SolicitudService.formatear(entrevista.getInicio()), solicitud);
+        eventos.publishEvent(EntrevistaEvento.de(TipoCorreo.ENTREVISTA_REPROGRAMADA, entrevista));
         return true;
     }
 
@@ -237,5 +245,13 @@ public class EntrevistaService {
         entrevista.setModalidad(request.modalidad());
         String ubicacion = request.ubicacion();
         entrevista.setUbicacion(ubicacion == null || ubicacion.isBlank() ? null : ubicacion.trim());
+        if (request.invitados() != null) {
+            String invitados = request.invitados().stream()
+                    .filter(c -> c != null && !c.isBlank())
+                    .map(c -> c.trim().toLowerCase(java.util.Locale.ROOT))
+                    .distinct()
+                    .collect(java.util.stream.Collectors.joining(","));
+            entrevista.setInvitados(invitados.isEmpty() ? null : invitados);
+        }
     }
 }

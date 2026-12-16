@@ -8,7 +8,10 @@ import com.duoc.aquachile_backend.candidatos.CandidatoRepository;
 import com.duoc.aquachile_backend.drive.AlmacenArchivos;
 import com.duoc.aquachile_backend.drive.ArchivoDescargado;
 import com.duoc.aquachile_backend.drive.ArchivoUtil;
-import com.duoc.aquachile_backend.drive.CarpetaCandidatoService;
+import com.duoc.aquachile_backend.carpetas.Carpeta;
+import com.duoc.aquachile_backend.carpetas.CarpetaResponse;
+import com.duoc.aquachile_backend.carpetas.CarpetaService;
+import com.duoc.aquachile_backend.notificaciones.PostulacionDescartadaEvento;
 import com.duoc.aquachile_backend.notificaciones.PostulacionRecibidaEvento;
 import com.duoc.aquachile_backend.ofertas.Oferta;
 import com.duoc.aquachile_backend.ofertas.OfertaService;
@@ -46,7 +49,7 @@ public class PostulacionService {
     private final PostulacionRepository postulacionRepository;
     private final CandidatoRepository candidatoRepository;
     private final OfertaService ofertaService;
-    private final CarpetaCandidatoService carpetaCandidatoService;
+    private final CarpetaService carpetaService;
     private final AlmacenArchivos almacen;
     private final SolicitudService solicitudService;
     private final SolicitudArchivoService solicitudArchivoService;
@@ -57,8 +60,9 @@ public class PostulacionService {
 
     /**
      * Registra la postulacion: reutiliza al candidato si ya existe uno con ese correo (o lo crea),
-     * asegura su carpeta privada (nombre + id unico) y guarda alli el CV. Todo en una transaccion:
-     * si algo falla, no queda una postulacion a medias.
+     * crea automaticamente la carpeta privada de esta postulacion (nombre del postulante + codigo unico,
+     * asociada a la oferta) y guarda alli el CV. Todo en una transaccion: si algo falla, no queda una
+     * postulacion a medias.
      */
     @Transactional
     public PostulacionPublicaResponse postular(Long ofertaId, PostulacionPublicaRequest datos, MultipartFile cv) {
@@ -76,21 +80,23 @@ public class PostulacionService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe una postulación a esta oferta con ese correo");
         }
 
-        String carpetaId = carpetaCandidatoService.asegurar(candidato);
-        String nombreArchivo = "CV-oferta-" + oferta.getId() + "." + extension;
-        String archivoId = almacen.subir(carpetaId, nombreArchivo, ArchivoUtil.contentType(extension), contenido);
+        Carpeta carpeta = carpetaService.crear(candidato, oferta);
+        String nombreArchivo = "CV - " + carpeta.getCodigo() + "." + extension;
+        String archivoId = almacen.subir(carpeta.getAlmacenId(), nombreArchivo, ArchivoUtil.contentType(extension), contenido);
 
         Postulacion postulacion = new Postulacion();
         postulacion.setOferta(oferta);
         postulacion.setCandidato(candidato);
         postulacion.setCvDriveFileId(archivoId);
         postulacion.setCvNombreArchivo(nombreArchivo);
+        postulacion.setCarpeta(carpeta);
         Postulacion guardada = postulacionRepository.save(postulacion);
 
         eventos.publishEvent(new PostulacionRecibidaEvento(guardada.getId(), datos.nombre().trim(), correo,
                 oferta.getCargo()));
         return new PostulacionPublicaResponse(guardada.getId(),
-                "Recibimos tu postulación. El equipo de Reclutamiento y Selección revisará tus antecedentes.");
+                "Recibimos tu postulación (código " + carpeta.getCodigo() + "). El equipo de Reclutamiento y "
+                        + "Selección revisará tus antecedentes y te enviamos una confirmación a tu correo.");
     }
 
     private Candidato nuevoCandidato(PostulacionPublicaRequest datos, String correo) {
@@ -138,11 +144,21 @@ public class PostulacionService {
         SolicitudResponse creada = solicitudService.crear(new SolicitudCreateRequest(
                 postulacion.getCandidato().getId(), responsableId, oferta.getCargo(), oferta.getFamiliaCargo()), actual);
 
-        byte[] cv = almacen.descargar(postulacion.getCvDriveFileId());
-        SolicitudResponse conCv = solicitudArchivoService.guardarCv(creada.id(), cv,
-                ArchivoUtil.extension(postulacion.getCvNombreArchivo()));
+        Solicitud solicitud = solicitudService.buscarEntidad(creada.id());
+        SolicitudResponse conCv;
+        if (postulacion.getCarpeta() != null) {
+            // La solicitud trabaja sobre la misma carpeta privada de la postulacion (y su CV)
+            solicitud.setCarpeta(postulacion.getCarpeta());
+            solicitud.setCvDriveFileId(postulacion.getCvDriveFileId());
+            solicitud.setCvNombreArchivo(postulacion.getCvNombreArchivo());
+            conCv = solicitudService.aResponse(solicitud);
+        } else {
+            // Postulaciones anteriores a las carpetas: se copia el CV a una carpeta nueva de la solicitud
+            byte[] cv = almacen.descargar(postulacion.getCvDriveFileId());
+            conCv = solicitudArchivoService.guardarCv(creada.id(), cv, ArchivoUtil.extension(postulacion.getCvNombreArchivo()));
+        }
 
-        postulacion.setSolicitud(solicitudService.buscarEntidad(creada.id()));
+        postulacion.setSolicitud(solicitud);
         postulacion.setEstado(EstadoPostulacion.EN_EVALUACION);
         return conCv;
     }
@@ -157,6 +173,8 @@ public class PostulacionService {
         postulacion.setMotivoDescarte(motivo.trim());
         registro.registrar(actual.id(), TipoAccion.POSTULACION_DESCARTADA,
                 "Descartó la postulación " + referencia(postulacion), motivo.trim(), null);
+        eventos.publishEvent(new PostulacionDescartadaEvento(postulacion.getCandidato().getNombre(),
+                postulacion.getCandidato().getCorreo(), postulacion.getOferta().getCargo()));
         return aResponse(postulacion);
     }
 
@@ -170,6 +188,11 @@ public class PostulacionService {
         postulacion.setMotivoDescarte(null);
         registro.registrar(actual, TipoAccion.POSTULACION_REABIERTA, "Reabrió la postulación " + referencia(postulacion));
         return aResponse(postulacion);
+    }
+
+    @Transactional(readOnly = true)
+    public CarpetaResponse carpeta(Long id) {
+        return carpetaService.describir(buscarEntidad(id));
     }
 
     @Transactional(readOnly = true)

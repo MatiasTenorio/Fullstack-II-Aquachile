@@ -33,7 +33,7 @@ public class Postulacion {
     @Column(nullable = false, length = 20)
     private EstadoPostulacion estado = EstadoPostulacion.RECIBIDA;
 
-    /** CV guardado en la carpeta del candidato. */
+    /** CV guardado en la carpeta privada de la postulacion. */
     @Column(name = "cv_drive_file_id", nullable = false)
     private String cvDriveFileId;
 
@@ -49,4 +49,9 @@ public class Postulacion {
 
     @Column(name = "creada_en", nullable = false)
     private Instant creadaEn = Instant.now();
+
+    /** Carpeta privada creada automaticamente al postular (nombre + codigo unico). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "carpeta_id")
+    private com.duoc.aquachile_backend.carpetas.Carpeta carpeta;
 }

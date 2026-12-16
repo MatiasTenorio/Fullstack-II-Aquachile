@@ -6,6 +6,7 @@ import com.duoc.aquachile_backend.auditoria.AccionUsuarioRepository;
 import com.duoc.aquachile_backend.auth.Rol;
 import com.duoc.aquachile_backend.auth.Usuario;
 import com.duoc.aquachile_backend.auth.UsuarioActual;
+import com.duoc.aquachile_backend.auth.DominioCorporativo;
 import com.duoc.aquachile_backend.auth.UsuarioRepository;
 import com.duoc.aquachile_backend.auth.dto.UsuarioActualizarRequest;
 import com.duoc.aquachile_backend.auth.dto.UsuarioAdminResponse;
@@ -31,6 +32,7 @@ public class UsuarioService {
     private final PasswordEncoder passwordEncoder;
     private final RegistroAcciones registro;
     private final AccionUsuarioRepository accionRepository;
+    private final DominioCorporativo dominio;
 
     @Transactional(readOnly = true)
     public List<UsuarioAdminResponse> listar() {
@@ -51,6 +53,7 @@ public class UsuarioService {
     @Transactional
     public UsuarioAdminResponse crear(UsuarioCrearRequest request, UsuarioActual actual) {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
+        dominio.exigir(email, HttpStatus.BAD_REQUEST);
         if (usuarioRepository.existsByEmailIgnoreCase(email)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe un usuario con ese correo");
         }

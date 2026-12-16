@@ -48,15 +48,14 @@ public class SolicitudController {
     /** El analista ve todas las solicitudes; el evaluador solo las que tiene asignadas. */
     @Operation(summary = "Listar solicitudes con filtros (el evaluador solo ve las suyas)")
     @GetMapping
-    @PreAuthorize(Permisos.ANALISTA_O_EVALUADOR)
+    @PreAuthorize(Permisos.CONSULTA_SOLICITUDES)
     public List<SolicitudResumenResponse> listar(SolicitudFiltro filtro, @AuthenticationPrincipal Jwt jwt) {
         return solicitudService.listar(filtro, UsuarioActual.from(jwt));
     }
 
     @Operation(summary = "Ver el detalle de una solicitud con entrevistas e historial")
-
     @GetMapping("/{id}")
-    @PreAuthorize(Permisos.ANALISTA_O_EVALUADOR)
+    @PreAuthorize(Permisos.CONSULTA_SOLICITUDES)
     public SolicitudResponse obtener(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
         return solicitudService.obtener(id, UsuarioActual.from(jwt));
     }
@@ -81,6 +80,16 @@ public class SolicitudController {
     public SolicitudResponse cambiarEstado(@PathVariable Long id,
                                            @Valid @RequestBody CambiarEstadoRequest request,
                                            @AuthenticationPrincipal Jwt jwt) {
-        return solicitudService.cambiarEstado(id, request.estado(), request.motivo(), UsuarioActual.from(jwt));
+        return solicitudService.cambiarEstado(id, request.estado(), request.motivo(), request.resultado(),
+                UsuarioActual.from(jwt));
+    }
+
+    /** Observacion en la bitacora de la solicitud (analista o evaluador responsable). */
+    @Operation(summary = "Agregar una observación a la bitácora de la solicitud")
+    @PostMapping("/{id}/observaciones")
+    @PreAuthorize(Permisos.ANALISTA_O_EVALUADOR)
+    public SolicitudResponse observar(@PathVariable Long id, @Valid @RequestBody ObservacionRequest request,
+                                      @AuthenticationPrincipal Jwt jwt) {
+        return solicitudService.agregarObservacion(id, request.texto(), UsuarioActual.from(jwt));
     }
 }

@@ -1,22 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/api';
 import { ESTADOS_ENTREVISTA_UI, ETIQUETA_MODALIDAD, ROLES } from '../data/catalogos';
 import { capitalizar, formatearHora } from '../utils/fechas';
-import { redirigir } from '../utils/navegador';
 import EntrevistaForm from '../components/EntrevistaForm';
 import './Calendario.css';
 
 const NOMBRES_DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const MAX_EVENTOS_POR_DIA = 3;
-
-// Mensaje que se muestra al volver desde la página de autorización de Google (?google=...)
-const RESULTADO_GOOGLE = {
-  conectado: { tipo: 'success', texto: 'Tu cuenta de Google quedó conectada. Tus entrevistas agendadas, y las que agendes desde ahora, aparecerán también en tu Google Calendar.' },
-  cancelado: { tipo: 'warning', texto: 'No se conectó la cuenta de Google porque la autorización fue cancelada.' },
-  error: { tipo: 'warning', texto: 'No se pudo conectar la cuenta de Google. Intenta nuevamente.' },
-};
 
 const dos = (n) => String(n).padStart(2, '0');
 
@@ -67,11 +59,6 @@ function Calendario() {
 
   // Google Calendar (solo el evaluador): { habilitado, conectado, googleEmail }
   const [google, setGoogle] = useState(null);
-  const [avisoGoogle, setAvisoGoogle] = useState(null);
-  const [ocupadoGoogle, setOcupadoGoogle] = useState(false);
-  const [parametros, setParametros] = useSearchParams();
-  const resultadoGoogle = parametros.get('google');
-
   useEffect(() => {
     if (!esEvaluador) return undefined;
     let cancelado = false;
@@ -86,38 +73,6 @@ function Calendario() {
       cancelado = true;
     };
   }, [api, esEvaluador]);
-
-  // Al volver desde Google se muestra el resultado y se limpia el parámetro de la dirección
-  useEffect(() => {
-    if (!resultadoGoogle) return;
-    setAvisoGoogle(RESULTADO_GOOGLE[resultadoGoogle] ?? RESULTADO_GOOGLE.error);
-    setParametros({}, { replace: true });
-  }, [resultadoGoogle, setParametros]);
-
-  const conectarGoogle = async () => {
-    setAvisoGoogle(null);
-    setOcupadoGoogle(true);
-    try {
-      const { url } = await api('/google/calendar/autorizacion', { method: 'POST' });
-      redirigir(url); // el navegador sale a la página de Google y vuelve a /calendario?google=...
-    } catch (e) {
-      setAvisoGoogle({ tipo: 'warning', texto: e instanceof ApiError ? e.message : 'No se pudo iniciar la conexión con Google.' });
-      setOcupadoGoogle(false);
-    }
-  };
-
-  const desconectarGoogle = async () => {
-    setAvisoGoogle(null);
-    setOcupadoGoogle(true);
-    try {
-      setGoogle(await api('/google/calendar/conexion', { method: 'DELETE' }));
-      setAvisoGoogle({ tipo: 'success', texto: 'Cuenta de Google desconectada. Los eventos que ya estaban en tu Google Calendar no se borran.' });
-    } catch (e) {
-      setAvisoGoogle({ tipo: 'warning', texto: e instanceof ApiError ? e.message : 'No se pudo desconectar la cuenta.' });
-    } finally {
-      setOcupadoGoogle(false);
-    }
-  };
 
   const dias = useMemo(() => diasDeLaGrilla(mes), [mes]);
 
@@ -281,33 +236,18 @@ function Calendario() {
 
       {error && <div className="alert alert-danger py-2" role="alert">{error}</div>}
 
-      {avisoGoogle && <div className={`alert alert-${avisoGoogle.tipo} py-2`} role="alert">{avisoGoogle.texto}</div>}
       {google?.habilitado && (
         <div className="calendario-google">
           <i className="bi bi-google" aria-hidden="true"></i>
           {google.conectado ? (
-            <>
-              <span>
-                Google Calendar conectado{google.googleEmail && <> como <strong>{google.googleEmail}</strong></>}.
-                Tus entrevistas agendadas se copian solas a ese calendario.
-              </span>
-              <button type="button" className="btn btn-sm btn-outline-secondary ms-auto" disabled={ocupadoGoogle} onClick={desconectarGoogle}>
-                Desconectar
-              </button>
-            </>
+            <span>
+              Google Calendar conectado{google.googleEmail && <> como <strong>{google.googleEmail}</strong></>}.
+              Tus entrevistas se crean con enlace de Google Meet y se envían las invitaciones.
+            </span>
           ) : (
-            <>
-              <span>Conecta tu cuenta de Google para que tus entrevistas aparezcan también en tu Google Calendar.</span>
-              <button
-                type="button"
-                className="btn btn-sm ms-auto"
-                style={{ backgroundColor: '#445664', color: '#FFFFFF' }}
-                disabled={ocupadoGoogle}
-                onClick={conectarGoogle}
-              >
-                Conectar Google Calendar
-              </button>
-            </>
+            <span>
+              Google Calendar no está conectado. Se te pedirá autorizarlo la próxima vez que inicies sesión.
+            </span>
           )}
         </div>
       )}
@@ -405,6 +345,10 @@ function Calendario() {
                 <div className="text-muted">
                   {ETIQUETA_MODALIDAD[e.modalidad] ?? e.modalidad}{e.ubicacion && <> · {e.ubicacion}</>}
                 </div>
+                {e.meetUrl && (
+                  <div className="small"><i className="bi bi-camera-video" aria-hidden="true"></i>{' '}
+                    <a href={e.meetUrl} target="_blank" rel="noreferrer">Unirse a Google Meet</a></div>
+                )}
                 {e.enGoogleCalendar && (
                   <div className="text-muted"><i className="bi bi-google" aria-hidden="true"></i> En Google Calendar</div>
                 )}

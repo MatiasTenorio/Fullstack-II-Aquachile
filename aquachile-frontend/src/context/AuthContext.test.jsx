@@ -93,4 +93,52 @@ describe('AuthContext', () => {
     guardar.mockRestore();
     await userEvent.setup();
   });
+
+  it('al evaluador sin Google conectado le entrega la dirección para autorizarlo', async () => {
+    servicios.apiFetch.mockImplementation(async (ruta) => {
+      if (ruta === '/auth/login') return { token: 't2', expiraEnSegundos: 3600, usuario: { nombre: 'Eva', rol: 'PROFESIONAL_EVALUADOR' } };
+      if (ruta === '/google/calendar/estado') return { habilitado: true, conectado: false };
+      if (ruta === '/google/calendar/autorizacion') return { url: 'https://accounts.google.com/x' };
+      return null;
+    });
+    renderProveedor();
+    let usuario;
+    await act(async () => { usuario = await auth.login('eva@aquachile.cl', 'Clave2026!'); });
+    expect(usuario.googleUrl).toBe('https://accounts.google.com/x');
+    expect(servicios.apiFetch).toHaveBeenCalledWith('/google/calendar/autorizacion', { method: 'POST', token: 't2' });
+  });
+
+  it('no pide Google si ya está conectado o si Google no responde', async () => {
+    servicios.apiFetch.mockImplementation(async (ruta) => {
+      if (ruta === '/auth/login') return { token: 't3', expiraEnSegundos: 3600, usuario: { nombre: 'Eva', rol: 'PROFESIONAL_EVALUADOR' } };
+      if (ruta === '/google/calendar/estado') return { habilitado: true, conectado: true };
+      return null;
+    });
+    renderProveedor();
+    let usuario;
+    await act(async () => { usuario = await auth.login('eva@aquachile.cl', 'Clave2026!'); });
+    expect(usuario.googleUrl).toBeUndefined();
+
+    servicios.apiFetch.mockImplementation(async (ruta) => {
+      if (ruta === '/auth/login') return { token: 't4', expiraEnSegundos: 3600, usuario: { nombre: 'Eva', rol: 'PROFESIONAL_EVALUADOR' } };
+      throw new ApiError(503, 'Google no disponible');
+    });
+    await act(async () => { usuario = await auth.login('eva@aquachile.cl', 'Clave2026!'); });
+    expect(usuario).toEqual({ nombre: 'Eva', rol: 'PROFESIONAL_EVALUADOR' });
+  });
+
+  it('acceso corporativo simulado: canjea el código por la sesión e informa cada paso', async () => {
+    servicios.apiFetch.mockImplementation(async (ruta) => {
+      if (ruta === '/auth/entra-simulado/autorizar') return { codigo: 'c1' };
+      if (ruta === '/auth/entra-simulado/token') return { token: 't5', expiraEnSegundos: 3600, usuario: { nombre: 'Ana', rol: 'ANALISTA_RECLUTAMIENTO' } };
+      return null;
+    });
+    const pasos = vi.fn();
+    renderProveedor();
+    await act(() => auth.loginCorporativo('ana@aquachile.cl', 'Clave2026!', pasos));
+    expect(pasos.mock.calls.map(([n]) => n)).toEqual([1, 2, 3]);
+    expect(servicios.apiFetch).toHaveBeenCalledWith('/auth/entra-simulado/token', expect.objectContaining({ body: JSON.stringify({ codigo: 'c1' }) }));
+    expect(screen.getByText('Sesión de Ana')).toBeInTheDocument();
+    await act(() => auth.loginCorporativo('ana@aquachile.cl', 'Clave2026!'));
+  });
 });

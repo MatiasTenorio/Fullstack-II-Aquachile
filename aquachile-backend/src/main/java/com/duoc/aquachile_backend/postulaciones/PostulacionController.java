@@ -32,21 +32,24 @@ public class PostulacionController {
     private final PostulacionService postulacionService;
 
     @Operation(summary = "Listar postulaciones con filtros")
-
     @GetMapping
     public List<PostulacionResumenResponse> listar(PostulacionFiltro filtro) {
         return postulacionService.listar(filtro);
     }
 
     @Operation(summary = "Ver el detalle de una postulación")
-
     @GetMapping("/{id}")
     public PostulacionResponse obtener(@PathVariable Long id) {
         return postulacionService.obtener(id);
     }
 
-    @Operation(summary = "Descargar el CV de la postulación")
+    @Operation(summary = "Ver la carpeta privada de la postulación: código único y archivos guardados")
+    @GetMapping("/{id}/carpeta")
+    public com.duoc.aquachile_backend.carpetas.CarpetaResponse carpeta(@PathVariable Long id) {
+        return postulacionService.carpeta(id);
+    }
 
+    @Operation(summary = "Descargar el CV de la postulación")
     @GetMapping("/{id}/cv")
     public ResponseEntity<byte[]> descargarCv(@PathVariable Long id) {
         return postulacionService.descargarCv(id).comoRespuesta();
@@ -62,7 +65,6 @@ public class PostulacionController {
     }
 
     @Operation(summary = "Descartar la postulación con un motivo")
-
     @PostMapping("/{id}/descarte")
     public PostulacionResponse descartar(@PathVariable Long id, @Valid @RequestBody DescartarRequest request,
                                          @AuthenticationPrincipal Jwt jwt) {
@@ -70,7 +72,6 @@ public class PostulacionController {
     }
 
     @Operation(summary = "Reabrir una postulación descartada")
-
     @PostMapping("/{id}/reapertura")
     public PostulacionResponse reabrir(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
         return postulacionService.reabrir(id, UsuarioActual.from(jwt));

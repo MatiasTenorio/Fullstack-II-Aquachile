@@ -56,7 +56,7 @@ describe('Portal público de empleos', () => {
     renderEn('/empleos');
     await screen.findByText('Operador Sala Control');
     await user.selectOptions(screen.getByLabelText('Filtrar por modalidad'), 'REMOTA');
-    expect(portal.listarOfertasPublicas).toHaveBeenLastCalledWith({ busqueda: '', familiaCargo: '', modalidad: 'REMOTA' });
+    expect(portal.listarOfertasPublicas).toHaveBeenLastCalledWith({ busqueda: '', familiaCargo: '', modalidad: 'REMOTA', ubicacion: '' });
     await user.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
     expect(screen.getByLabelText('Filtrar por modalidad')).toHaveValue('');
   });
@@ -68,7 +68,19 @@ describe('Portal público de empleos', () => {
     portal.listarOfertasPublicas.mockResolvedValue([]);
     await user.type(screen.getByLabelText('Buscar ofertas'), 'buzo');
     expect(await screen.findByText('No hay ofertas que coincidan con tu búsqueda.')).toBeInTheDocument();
-    expect(portal.listarOfertasPublicas).toHaveBeenLastCalledWith({ busqueda: 'buzo', familiaCargo: '', modalidad: '' });
+    expect(portal.listarOfertasPublicas).toHaveBeenLastCalledWith({ busqueda: 'buzo', familiaCargo: '', modalidad: '', ubicacion: '' });
+  });
+
+  it('filtra por ubicación y muestra vacantes y fecha límite', async () => {
+    portal.listarOfertasPublicas.mockResolvedValue([{ id: 9, cargo: 'Gruero', familiaCargo: 'Operario Calificado', ubicacion: 'Calbuco',
+      modalidad: 'PRESENCIAL', cupos: 2, sueldoMin: 900000, sueldoMax: null, fechaPublicacion: '2026-12-10T10:00:00Z', fechaCierre: '2026-12-31' }]);
+    const user = userEvent.setup();
+    renderEn('/empleos');
+    expect(await screen.findByText('2 vacantes')).toBeInTheDocument();
+    expect(screen.getByText(/Postula hasta el/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Filtrar por ubicación'), 'Calbuco');
+    await vi.waitFor(() => expect(portal.listarOfertasPublicas).toHaveBeenLastCalledWith(
+      { busqueda: '', familiaCargo: '', modalidad: '', ubicacion: 'Calbuco' }));
   });
 
   it('avisa cuando no hay ofertas o el servidor falla', async () => {
