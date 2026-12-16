@@ -3,7 +3,9 @@ package com.duoc.aquachile_backend.auth;
 public enum Rol {
     ANALISTA_RECLUTAMIENTO("Analista de Reclutamiento"),
     PROFESIONAL_EVALUADOR("Profesional Evaluador"),
-    ADMINISTRADOR("Administrador");
+    ADMINISTRADOR("Administrador"),
+    /** Solo consulta: panel de gestion e indicadores, sin modificar evaluaciones. */
+    JEFATURA("Jefatura");
 
     private final String etiqueta;
 

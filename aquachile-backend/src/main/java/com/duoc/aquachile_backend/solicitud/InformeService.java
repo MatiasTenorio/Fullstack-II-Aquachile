@@ -6,7 +6,6 @@ import com.duoc.aquachile_backend.auth.UsuarioActual;
 import com.duoc.aquachile_backend.drive.AlmacenArchivos;
 import com.duoc.aquachile_backend.drive.ArchivoDescargado;
 import com.duoc.aquachile_backend.drive.ArchivoUtil;
-import com.duoc.aquachile_backend.drive.CarpetaCandidatoService;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -23,12 +22,12 @@ public class InformeService {
     private static final int MAX_NOMBRE = 160;
 
     private final SolicitudService solicitudService;
-    private final CarpetaCandidatoService carpetaCandidatoService;
+    private final com.duoc.aquachile_backend.carpetas.CarpetaService carpetaService;
     private final AlmacenArchivos almacen;
     private final RegistroAcciones registro;
 
     /**
-     * Sube el informe del psicologo (PDF, DOC o DOCX) a la carpeta del candidato; si ya habia uno, lo reemplaza.
+     * Sube el informe del psicologo (PDF, DOC o DOCX) a la carpeta privada del proceso; si ya habia uno, lo reemplaza.
      * El informe es la condicion para poder completar la solicitud.
      */
     @Transactional
@@ -43,7 +42,7 @@ public class InformeService {
 
         String extension = ArchivoUtil.validar(archivo, FORMATOS_INFORME);
         byte[] contenido = ArchivoUtil.leer(archivo, extension);
-        String carpetaId = carpetaCandidatoService.asegurar(solicitud.getCandidato());
+        String carpetaId = carpetaService.carpetaDe(solicitud);
 
         String nombre = nombreSeguro(archivo.getOriginalFilename(), extension, solicitud.getId());
         String anterior = solicitud.getInformeDriveFileId();

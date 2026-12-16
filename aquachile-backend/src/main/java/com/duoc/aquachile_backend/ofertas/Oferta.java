@@ -66,6 +66,20 @@ public class Oferta {
     @Column(name = "fecha_publicacion")
     private Instant fechaPublicacion;
 
+    /** Ultimo dia para postular (opcional). Despues de esa fecha el portal deja de mostrarla. */
+    @Column(name = "fecha_cierre")
+    private java.time.LocalDate fechaCierre;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "motivo_cierre", length = 30)
+    private MotivoCierre motivoCierre;
+
+    @Column(name = "comentario_cierre", length = 300)
+    private String comentarioCierre;
+
+    @Column(name = "cerrada_en")
+    private Instant cerradaEn;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "creada_por_id")
     private Usuario creadaPor;

@@ -32,21 +32,18 @@ public class CandidatoController {
     private final CandidatoService candidatoService;
 
     @Operation(summary = "Listar candidatos")
-
     @GetMapping
     public List<CandidatoResponse> listar(@RequestParam(required = false) String nombre) {
         return candidatoService.listar(nombre);
     }
 
     @Operation(summary = "Ver un candidato")
-
     @GetMapping("/{id}")
     public CandidatoResponse obtener(@PathVariable Long id) {
         return candidatoService.obtener(id);
     }
 
     @Operation(summary = "Registrar un candidato")
-
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public CandidatoResponse crear(@Valid @RequestBody CandidatoRequest request, @AuthenticationPrincipal Jwt jwt) {
@@ -54,7 +51,6 @@ public class CandidatoController {
     }
 
     @Operation(summary = "Editar un candidato")
-
     @PutMapping("/{id}")
     public CandidatoResponse actualizar(@PathVariable Long id, @Valid @RequestBody CandidatoRequest request,
                                         @AuthenticationPrincipal Jwt jwt) {
@@ -62,7 +58,6 @@ public class CandidatoController {
     }
 
     @Operation(summary = "Eliminar un candidato sin solicitudes ni postulaciones")
-
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void eliminar(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {

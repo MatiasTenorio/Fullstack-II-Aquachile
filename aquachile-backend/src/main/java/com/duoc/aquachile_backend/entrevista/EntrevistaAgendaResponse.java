@@ -15,7 +15,9 @@ public record EntrevistaAgendaResponse(
         Modalidad modalidad,
         String ubicacion,
         EstadoEntrevista estado,
-        boolean enGoogleCalendar) {
+        boolean enGoogleCalendar,
+        String meetUrl,
+        java.util.List<String> invitados) {
 
     public static EntrevistaAgendaResponse from(Entrevista e) {
         Solicitud s = e.getSolicitud();
@@ -30,6 +32,8 @@ public record EntrevistaAgendaResponse(
                 e.getModalidad(),
                 e.getUbicacion(),
                 e.getEstado(),
-                e.getGoogleEventId() != null);
+                e.getGoogleEventId() != null,
+                e.getMeetUrl(),
+                EntrevistaResponse.invitados(e));
     }
 }

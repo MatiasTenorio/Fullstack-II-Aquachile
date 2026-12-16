@@ -23,6 +23,7 @@ const solicitudes = [
 
 // Estado de Google Calendar que devuelve el backend simulado; cada prueba lo puede cambiar.
 let estadoGoogle;
+let sincronizacion;
 
 function renderPagina(ruta = '/calendario') {
   return render(
@@ -38,11 +39,14 @@ describe('Calendario', () => {
     auth.usuarioActual = { rol: 'PROFESIONAL_EVALUADOR' };
     auth.api.mockReset();
     estadoGoogle = { habilitado: false, conectado: false, googleEmail: null };
+    sincronizacion = { copiadas: 0, pendientes: 0 };
     redirigir.mockReset();
     auth.api.mockImplementation(async (ruta, opciones) => {
       if (ruta === '/google/calendar/estado') return estadoGoogle;
       if (ruta === '/google/calendar/autorizacion') return { url: 'https://accounts.google.com/o/oauth2/v2/auth?x=1' };
       if (ruta === '/google/calendar/conexion') return { habilitado: true, conectado: false, googleEmail: null };
+      if (ruta === '/google/calendar/sincronizacion') return sincronizacion;
+      if (ruta.startsWith('/google/calendar/feriados')) return [{ fecha: '2026-11-20', nombre: 'Feriado de prueba' }, { fecha: '2026-11-20', nombre: 'Otro' }];
       if (opciones?.method === 'POST') return {};
       return ruta.startsWith('/entrevistas') ? [entrevista] : solicitudes;
     });
@@ -124,48 +128,81 @@ describe('Calendario', () => {
     expect(screen.queryByRole('button', { name: 'Conectar Google Calendar' })).not.toBeInTheDocument();
   });
 
-  it('lleva al evaluador a Google para conectar su cuenta', async () => {
+  it('informa la cuenta de Google conectada, sin botones de conexión manual', async () => {
     // Calendario
-    // Pide la dirección de autorización y redirige el navegador a ella
-    estadoGoogle = { habilitado: true, conectado: false, googleEmail: null };
-    const user = userEvent.setup();
-    renderPagina();
-    await user.click(await screen.findByRole('button', { name: 'Conectar Google Calendar' }));
-    expect(auth.api).toHaveBeenCalledWith('/google/calendar/autorizacion', { method: 'POST' });
-    await waitFor(() => expect(redirigir).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/v2/auth?x=1'));
-  });
-
-  it('muestra el resultado al volver desde Google', async () => {
-    // Calendario
-    // Con ?google=conectado muestra el aviso y la cuenta conectada
+    // La conexión se pide al iniciar sesión: aquí solo se informa el estado
     estadoGoogle = { habilitado: true, conectado: true, googleEmail: 'evaluador.demo@gmail.test' };
-    renderPagina('/calendario?google=conectado');
-    expect(await screen.findByText(/Tu cuenta de Google quedó conectada/)).toBeInTheDocument();
+    renderPagina();
     expect(await screen.findByText('evaluador.demo@gmail.test')).toBeInTheDocument();
+    expect(screen.getByText(/enlace de Google Meet/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Conectar Google Calendar|Desconectar/ })).not.toBeInTheDocument();
   });
 
-  it('deja desconectar la cuenta de Google', async () => {
+  it('copia sola a Google las entrevistas pendientes al abrir el calendario', async () => {
     // Calendario
-    // Envía DELETE /google/calendar/conexion y vuelve a ofrecer conectar
+    // Con la cuenta conectada se llama una vez a la sincronización; si copió alguna, se recarga la agenda
     estadoGoogle = { habilitado: true, conectado: true, googleEmail: 'evaluador.demo@gmail.test' };
-    const user = userEvent.setup();
+    sincronizacion = { copiadas: 1, pendientes: 0 };
     renderPagina();
-    await user.click(await screen.findByRole('button', { name: 'Desconectar' }));
-    expect(auth.api).toHaveBeenCalledWith('/google/calendar/conexion', { method: 'DELETE' });
-    expect(await screen.findByRole('button', { name: 'Conectar Google Calendar' })).toBeInTheDocument();
+    await screen.findByText(/15:00 Ana Pérez/);
+    await vi.waitFor(() => {
+      expect(auth.api).toHaveBeenCalledWith('/google/calendar/sincronizacion', { method: 'POST' });
+      expect(auth.api.mock.calls.filter(([ruta]) => ruta.startsWith('/entrevistas')).length).toBeGreaterThan(1);
+    });
+    expect(auth.api.mock.calls.filter(([ruta]) => ruta === '/google/calendar/sincronizacion')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Enviar a Google Calendar' })).not.toBeInTheDocument();
   });
 
-  it('ofrece enviar a Google una entrevista agendada que no está sincronizada', async () => {
+  it('indica cuando una entrevista aún no pudo copiarse y tolera que la sincronización falle', async () => {
     // Calendario
-    // Con la cuenta conectada y enGoogleCalendar=false aparece "Enviar a Google Calendar" y envía POST .../google
     estadoGoogle = { habilitado: true, conectado: true, googleEmail: 'evaluador.demo@gmail.test' };
+    sincronizacion = Promise.reject(new Error('red'));
+    sincronizacion.catch(() => {});
     const user = userEvent.setup();
     renderPagina();
     await screen.findByText(/15:00 Ana Pérez/);
     await user.click(screen.getByRole('button', { name: /^19 de noviembre/ }));
-    await user.click(await screen.findByRole('button', { name: 'Enviar a Google Calendar' }));
-    expect(auth.api).toHaveBeenCalledWith('/solicitudes/5/entrevistas/9/google', { method: 'POST' });
-    expect(await screen.findByText('Entrevista enviada a Google Calendar.')).toBeInTheDocument();
+    expect(await screen.findByText(/Aún no está en Google Calendar/)).toBeInTheDocument();
+  });
+
+  it('avisa los cambios hechos en Google Calendar y vuelve a revisar al regresar a la pestaña', async () => {
+    // Calendario
+    estadoGoogle = { habilitado: true, conectado: true, googleEmail: 'evaluador.demo@gmail.test' };
+    sincronizacion = { copiadas: 0, pendientes: 0, canceladas: 1, reprogramadas: 2 };
+    renderPagina();
+    expect(await screen.findByText(/Se aplicaron cambios hechos en Google Calendar: 1 entrevista cancelada y 2 entrevistas reprogramadas/))
+      .toBeInTheDocument();
+    const llamadas = () => auth.api.mock.calls.filter(([ruta]) => ruta === '/google/calendar/sincronizacion').length;
+    expect(llamadas()).toBe(1);
+
+    // Volver a la pestaña antes de 15 s no consulta de nuevo; después sí
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(llamadas()).toBe(1);
+    vi.setSystemTime(new Date(HOY.getTime() + 20000));
+    sincronizacion = { copiadas: 0, pendientes: 0, canceladas: 2, reprogramadas: 1 };
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(await screen.findByText(/2 entrevistas canceladas y 1 entrevista reprogramada/)).toBeInTheDocument();
+    expect(llamadas()).toBe(2);
+  });
+
+  it('marca los feriados de Chile cuando Google está conectado', async () => {
+    // Calendario
+    estadoGoogle = { habilitado: true, conectado: true, googleEmail: 'evaluador.demo@gmail.test' };
+    const user = userEvent.setup();
+    renderPagina();
+    const dia = await screen.findByRole('button', { name: /^20 de noviembre.*feriado: Feriado de prueba \/ Otro/ });
+    expect(dia).toHaveClass('feriado');
+    await user.click(dia);
+    expect(screen.getByText(/Feriado: Feriado de prueba/)).toBeInTheDocument();
+    expect(auth.api).toHaveBeenCalledWith(expect.stringMatching(/^\/google\/calendar\/feriados\?desde=.*&hasta=/));
+  });
+
+  it('no sincroniza si Google no está conectado', async () => {
+    // Calendario
+    estadoGoogle = { habilitado: true, conectado: false, googleEmail: null };
+    renderPagina();
+    expect(await screen.findByText(/próxima vez que inicies sesión/)).toBeInTheDocument();
+    expect(auth.api).not.toHaveBeenCalledWith('/google/calendar/sincronizacion', expect.anything());
   });
 
   it('muestra al analista el evaluador de cada entrevista y no le deja agendar', async () => {

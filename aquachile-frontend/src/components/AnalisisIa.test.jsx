@@ -11,9 +11,7 @@ vi.mock('../utils/textoCv', async (original) => ({ ...(await original()), extrae
 
 const cv = { blob: new Blob(['x']), nombre: 'cv.pdf' };
 const analisis = {
-  id: 9, modelo: 'llama-3.3-70b-versatile', caracteresEnviados: 1500, datosOcultados: 7,
-  generadoPor: 'Analista Prueba', generadoEn: '2026-11-30T20:00:00Z', revisado: false,
-  revisadoPor: null, revisadoEn: null, conclusion: null, comentario: null,
+  modelo: 'openai/gpt-oss-120b', caracteresEnviados: 1500, datosOcultados: 7, generadoEn: '2026-11-30T20:00:00Z',
   resultado: {
     resumen: 'Operadora con 4 años en sala de control.', puntaje: 68, nivel: 'MEDIA',
     fortalezas: ['Manejo de SCADA'], brechas: ['No menciona primeros auxilios'],
@@ -26,16 +24,18 @@ const analisis = {
 };
 const vista = { textoEnviado: '[CANDIDATO]\nTécnico en Acuicultura', datosOcultados: 5, recortado: true, proveedor: 'Groq', modelo: 'llama-3.3-70b-versatile' };
 
-function configurar({ disponible = true, ultimo = null } = {}) {
+const USO_NORMAL = { nivel: 'NORMAL', porcentaje: 10 };
+
+// usos: niveles de uso que devuelve /ia/estado en cada consulta (el último se repite)
+function configurar({ disponible = true, usos = [USO_NORMAL] } = {}) {
+  const pendientes = [...usos];
   auth.api.mockImplementation(async (ruta, opciones) => {
-    if (ruta === '/ia/estado') return { disponible, proveedor: 'Groq', modelo: 'llama-3.3-70b-versatile' };
+    if (ruta === '/ia/estado') {
+      const uso = pendientes.length > 1 ? pendientes.shift() : pendientes[0];
+      return { disponible, proveedor: 'Groq', modelo: 'openai/gpt-oss-120b', uso };
+    }
     if (ruta.endsWith('/vista-previa')) return vista;
     if (ruta === '/postulaciones/4/analisis-ia' && opciones?.method === 'POST') return analisis;
-    if (ruta === '/postulaciones/4/analisis-ia') return ultimo;
-    if (ruta === '/analisis-ia/9/revision') {
-      const { conclusion, comentario } = JSON.parse(opciones.body);
-      return { ...analisis, revisado: true, revisadoPor: 'Analista Prueba', revisadoEn: '2026-11-30T21:00:00Z', conclusion, comentario };
-    }
     throw new Error(`ruta inesperada ${ruta}`);
   });
 }
@@ -81,8 +81,27 @@ describe('AnalisisIa', () => {
     expect(screen.getByText('Técnico en acuicultura')).toBeInTheDocument();
     expect(screen.getByText('¿Cómo actúas ante una alarma?')).toBeInTheDocument();
     expect(screen.getByText('Busca confirmar: Emergencias')).toBeInTheDocument();
-    expect(screen.getByText(/Pendiente de revisión humana/)).toBeInTheDocument();
+    expect(screen.getByText(/La IA solo orienta/)).toBeInTheDocument();
+    expect(screen.getByText(/Este análisis no se guarda/)).toBeInTheDocument();
     expect(screen.getByText(/se ocultaron 7 datos personales/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generar un análisis nuevo/i })).toBeInTheDocument();
+  });
+
+  it('avisa cuando queda poco uso diario tras analizar', async () => {
+    const user = userEvent.setup();
+    configurar({ usos: [USO_NORMAL, { nivel: 'ALTO', porcentaje: 85 }] });
+    render(<AnalisisIa rutaBase="/postulaciones/4" cv={cv} />);
+    await user.click(await screen.findByRole('button', { name: /analizar cv con ia/i }));
+    expect(screen.queryByText(/Queda poco uso de IA/)).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Enviar a la IA' }));
+    expect(await screen.findByText(/Queda poco uso de IA por hoy/)).toHaveTextContent('85%');
+  });
+
+  it('bloquea el análisis cuando se agotó el uso diario', async () => {
+    configurar({ usos: [{ nivel: 'AGOTADO', porcentaje: 100, disponibleDesde: '2026-12-03T18:30:00Z' }] });
+    render(<AnalisisIa rutaBase="/postulaciones/4" cv={cv} />);
+    expect(await screen.findByText(/Se agotó el uso gratuito de IA por hoy/)).toHaveTextContent('Vuelve a estar disponible cerca de las');
+    expect(screen.getByRole('button', { name: /analizar cv con ia/i })).toBeDisabled();
   });
 
   it('permite cancelar antes de enviar', async () => {
@@ -109,37 +128,6 @@ describe('AnalisisIa', () => {
     await user.click(screen.getByRole('button', { name: 'Enviar a la IA' }));
     expect(await screen.findByText('Se alcanzó el límite de uso gratuito de Groq.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Enviar a la IA' })).toBeEnabled();
-  });
-
-  it('exige comentario cuando hay diferencias y registra la revisión', async () => {
-    const user = userEvent.setup();
-    configurar({ ultimo: analisis });
-    render(<AnalisisIa rutaBase="/postulaciones/4" cv={cv} />);
-    expect(await screen.findByRole('button', { name: /generar un análisis nuevo/i })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Registrar revisión' }));
-    expect(screen.getByText('Indica si estás de acuerdo con el análisis')).toBeInTheDocument();
-    await user.click(screen.getByLabelText('Tengo diferencias'));
-    await user.click(screen.getByRole('button', { name: 'Registrar revisión' }));
-    expect(screen.getByText('Explica en qué no estás de acuerdo')).toBeInTheDocument();
-
-    await user.type(screen.getByLabelText(/comentario/i), 'Tiene más experiencia en SCADA');
-    await user.click(screen.getByRole('button', { name: 'Registrar revisión' }));
-    expect(await screen.findByText(/Revisado por Analista Prueba/)).toBeInTheDocument();
-    expect(screen.getByText('Comentario: Tiene más experiencia en SCADA')).toBeInTheDocument();
-  });
-
-  it('registra el acuerdo y muestra el error si falla', async () => {
-    const user = userEvent.setup();
-    configurar({ ultimo: analisis });
-    render(<AnalisisIa rutaBase="/postulaciones/4" cv={cv} />);
-    await user.click(await screen.findByLabelText('Estoy de acuerdo'));
-    auth.api.mockRejectedValueOnce(new ApiError(403, 'Solo el analista revisa los análisis de postulaciones'));
-    await user.click(screen.getByRole('button', { name: 'Registrar revisión' }));
-    expect(await screen.findByText('Solo el analista revisa los análisis de postulaciones')).toBeInTheDocument();
-    configurar({ ultimo: analisis });
-    await user.click(screen.getByRole('button', { name: 'Registrar revisión' }));
-    expect(await screen.findByText(/de acuerdo con la orientación/)).toBeInTheDocument();
   });
 
   it('no permite analizar mientras el CV no está cargado', async () => {

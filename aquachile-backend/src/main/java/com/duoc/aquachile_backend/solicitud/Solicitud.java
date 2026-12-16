@@ -72,4 +72,32 @@ public class Solicitud {
     /** Nombre del archivo tal como lo subio quien cargo el informe. */
     @Column(name = "informe_nombre_archivo", length = 160)
     private String informeNombreArchivo;
+
+    /** Carpeta privada del proceso (la de la postulacion, o una propia si se creo sin postulacion). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "carpeta_id")
+    private com.duoc.aquachile_backend.carpetas.Carpeta carpeta;
+
+    /** Anotaciones o transcripcion de la entrevista (requiere la autorizacion del candidato). */
+    @Column(name = "anotaciones_drive_file_id")
+    private String anotacionesDriveFileId;
+
+    @Column(name = "anotaciones_nombre_archivo", length = 160)
+    private String anotacionesNombreArchivo;
+
+    /** Cuando y quien confirmo que el candidato autorizo registrar o transcribir la entrevista. */
+    @Column(name = "anotaciones_autorizadas_en")
+    private Instant anotacionesAutorizadasEn;
+
+    @Column(name = "anotaciones_autorizadas_por", length = 120)
+    private String anotacionesAutorizadasPor;
+
+    /** Resultado general que indica el evaluador al finalizar (resumen para la gestion). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "resultado_general", length = 40)
+    private ResultadoGeneral resultadoGeneral;
+
+    /** Momento en que la solicitud se finalizo o cancelo (para medir plazos). */
+    @Column(name = "cerrada_en")
+    private Instant cerradaEn;
 }

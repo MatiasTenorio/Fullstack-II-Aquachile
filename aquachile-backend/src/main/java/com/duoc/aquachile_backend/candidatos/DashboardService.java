@@ -56,6 +56,14 @@ public class DashboardService {
                     null,
                     null,
                     null);
+            // La jefatura usa el panel de gestion; aqui ve el resumen general de solicitudes
+            case JEFATURA -> new DashboardResponse(
+                    porEstado(solicitudRepository.contarPorEstado()),
+                    null, null, null,
+                    entrevistaService.proximas(actual, MAX_PROXIMAS_ENTREVISTAS),
+                    null, null,
+                    ofertaRepository.countByEstado(EstadoOferta.PUBLICADA),
+                    postulacionRepository.countByEstado(EstadoPostulacion.RECIBIDA));
             case ADMINISTRADOR -> new DashboardResponse(
                     null, null, null, null, null,
                     usuariosPorRol(),

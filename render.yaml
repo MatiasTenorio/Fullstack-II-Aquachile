@@ -43,15 +43,17 @@ services:
         value: "true"
       - key: GOOGLE_CALENDAR_REDIRECT_URI
         value: https://aquachile-duoc-api.onrender.com/google/calendar/callback   # <-- URL del backend
-      # Correo por la API de Brevo (Render bloquea SMTP en el plan gratuito)
+      # Correo por la API de Resend (Render bloquea SMTP en el plan gratuito)
       - key: MAIL_ENABLED
         value: "true"
       - key: MAIL_PROVEEDOR
-        value: brevo
-      - key: BREVO_API_KEY
-        sync: false
+        value: resend
+      - key: RESEND_KEY
+        sync: false             # API key de Resend (solo en Render, nunca en el repositorio)
       - key: MAIL_FROM
-        sync: false             # correo remitente verificado en Brevo
+        value: onboarding@resend.dev   # remitente de prueba de Resend (sin dominio propio)
+      - key: MAIL_DEMO_TO
+        sync: false             # modo demostracion: correo de la cuenta de Resend, recibe todos los avisos
       # Inteligencia artificial (Groq)
       - key: GROQ_API_KEY
         sync: false

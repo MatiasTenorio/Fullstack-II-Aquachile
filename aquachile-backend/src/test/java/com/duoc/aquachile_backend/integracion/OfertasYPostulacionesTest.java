@@ -203,6 +203,74 @@ class OfertasYPostulacionesTest extends PruebaIntegracion {
     }
 
     @Test
+    void cadaPostulacionTieneSuCarpetaPrivadaConCvInformeYAnotaciones() throws Exception {
+        Usuario analista = analista();
+        Usuario evaluador = evaluador();
+        Long ofertaId = crearOferta(analista);
+        publicar(analista, ofertaId, true, 200);
+        Long postulacionId = postular(ofertaId, "carpeta-" + System.nanoTime() + "@correo.test");
+
+        // La carpeta se crea sola: nombre del postulante + codigo unico, asociada a la oferta
+        String codigo = leer(mvc.perform(como(analista, get("/postulaciones/" + postulacionId + "/carpeta")))
+                .andExpect(jsonPath("$.codigo").value(org.hamcrest.Matchers.matchesPattern("AQ-[2-9A-Z]{6}")))
+                .andExpect(jsonPath("$.nombre").value(org.hamcrest.Matchers.startsWith("Valentina Soto Prueba - AQ-")))
+                .andExpect(jsonPath("$.oferta").value("Operador Sala Control"))
+                .andExpect(jsonPath("$.archivos[0].tipo").value("CV"))
+                .andReturn(), "$.codigo");
+        mvc.perform(get("/postulaciones/" + postulacionId + "/carpeta")).andExpect(status().isUnauthorized());
+        mvc.perform(como(evaluador, get("/postulaciones/" + postulacionId + "/carpeta"))).andExpect(status().isForbidden());
+
+        // La solicitud usa la misma carpeta y el mismo CV
+        Number solicitudId = leer(mvc.perform(como(analista, post("/postulaciones/" + postulacionId + "/solicitud"))
+                        .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("responsableId", evaluador.getId()))))
+                .andExpect(jsonPath("$.carpetaCodigo").value(codigo))
+                .andReturn(), "$.id");
+        String ruta = "/solicitudes/" + solicitudId;
+        mvc.perform(como(evaluador, get(ruta + "/carpeta"))).andExpect(jsonPath("$.codigo").value(codigo));
+        mvc.perform(como(evaluador(), get(ruta + "/carpeta"))).andExpect(status().isForbidden());
+
+        // Anotaciones de la entrevista: requieren la solicitud en proceso y la autorizacion del candidato
+        MockMultipartFile notas = new MockMultipartFile("archivo", "notas.txt", "text/plain",
+                "Notas de la entrevista con el candidato".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        mvc.perform(como(evaluador, multipart(ruta + "/anotaciones").file(notas).param("autorizado", "true")))
+                .andExpect(status().isConflict());
+        mvc.perform(como(evaluador, post(ruta + "/entrevistas")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inicio\":\"" + java.time.Instant.now().plus(2, java.time.temporal.ChronoUnit.DAYS)
+                                + "\",\"duracionMinutos\":45,\"modalidad\":\"PRESENCIAL\",\"ubicacion\":\"Oficina\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(como(evaluador, multipart(ruta + "/anotaciones").file(notas)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").value(org.hamcrest.Matchers.containsString("autorizó")));
+        MockMultipartFile binario = new MockMultipartFile("archivo", "notas.txt", "text/plain", new byte[] {0, 1, 2});
+        mvc.perform(como(evaluador, multipart(ruta + "/anotaciones").file(binario).param("autorizado", "true")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(como(analista, multipart(ruta + "/anotaciones").file(notas).param("autorizado", "true")))
+                .andExpect(status().isForbidden());
+        mvc.perform(como(evaluador, get(ruta + "/anotaciones"))).andExpect(status().isNotFound());
+        mvc.perform(como(evaluador, multipart(ruta + "/anotaciones").file(notas).param("autorizado", "true")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.anotacionesDisponible").value(true))
+                .andExpect(jsonPath("$.anotacionesAutorizadasEn").exists());
+        mvc.perform(como(evaluador, multipart(ruta + "/anotaciones").file(notas).param("autorizado", "true")))
+                .andExpect(status().isOk());
+        mvc.perform(como(analista, get(ruta + "/anotaciones")))
+                .andExpect(status().isOk())
+                .andExpect(content().string("Notas de la entrevista con el candidato"));
+        mvc.perform(como(analista, get("/postulaciones/" + postulacionId + "/carpeta")))
+                .andExpect(jsonPath("$.archivos[*].tipo", hasItem("ANOTACIONES")));
+    }
+
+    @Test
+    void unaSolicitudSinPostulacionCreaSuPropiaCarpetaAlSubirArchivos() throws Exception {
+        Usuario evaluador = evaluador();
+        Long id = crearSolicitud(analista(), evaluador);
+        mvc.perform(como(evaluador, get("/solicitudes/" + id + "/carpeta")))
+                .andExpect(jsonPath("$.codigo").value(org.hamcrest.Matchers.startsWith("AQ-")))
+                .andExpect(jsonPath("$.oferta").doesNotExist())
+                .andExpect(jsonPath("$.archivos[0].tipo").value("CV"));
+    }
+
+    @Test
     void descartaYReabreUnaPostulacion() throws Exception {
         Usuario analista = analista();
         Long ofertaId = crearOferta(analista);
@@ -242,26 +310,20 @@ class OfertasYPostulacionesTest extends PruebaIntegracion {
 
         mvc.perform(como(analista, get("/ia/estado")))
                 .andExpect(jsonPath("$.disponible").value(true))
-                .andExpect(jsonPath("$.modelo").value("modelo-de-prueba"));
-        mvc.perform(como(analista, get("/postulaciones/" + postulacionId + "/analisis-ia"))).andExpect(status().isNoContent());
+                .andExpect(jsonPath("$.modelo").value("modelo-de-prueba"))
+                .andExpect(jsonPath("$.uso.nivel").value("NORMAL"));
         mvc.perform(como(analista, post("/postulaciones/" + postulacionId + "/analisis-ia/vista-previa"))
                         .contentType(MediaType.APPLICATION_JSON).content(cuerpo))
                 .andExpect(jsonPath("$.textoEnviado").value(not(org.hamcrest.Matchers.containsString("valentina@correo.test"))));
         mvc.perform(como(analista, post("/postulaciones/" + postulacionId + "/analisis-ia"))
                         .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("textoCv", ""))))
                 .andExpect(status().isBadRequest());
-        Number analisisId = leer(mvc.perform(como(analista, post("/postulaciones/" + postulacionId + "/analisis-ia"))
+        mvc.perform(como(analista, post("/postulaciones/" + postulacionId + "/analisis-ia"))
                         .contentType(MediaType.APPLICATION_JSON).content(cuerpo))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.resultado.puntaje").value(70))
-                .andExpect(jsonPath("$.revisado").value(false))
-                .andReturn(), "$.id");
-        mvc.perform(como(analista, get("/postulaciones/" + postulacionId + "/analisis-ia")))
-                .andExpect(jsonPath("$.id").value(analisisId));
-        mvc.perform(como(analista, post("/analisis-ia/" + analisisId + "/revision")).contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("conclusion", "DE_ACUERDO", "comentario", "Coincido"))))
-                .andExpect(jsonPath("$.revisado").value(true))
-                .andExpect(jsonPath("$.conclusion").value("DE_ACUERDO"));
+                .andExpect(jsonPath("$.modelo").value("modelo-de-prueba"))
+                .andExpect(jsonPath("$.id").doesNotExist());
         mvc.perform(como(evaluador, post("/postulaciones/" + postulacionId + "/analisis-ia"))
                         .contentType(MediaType.APPLICATION_JSON).content(cuerpo))
                 .andExpect(status().isForbidden());
@@ -269,14 +331,12 @@ class OfertasYPostulacionesTest extends PruebaIntegracion {
         // En una solicitud: analista y evaluador asignado
         Number solicitudId = leer(mvc.perform(como(analista, post("/postulaciones/" + postulacionId + "/solicitud"))
                 .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("responsableId", evaluador.getId())))).andReturn(), "$.id");
-        mvc.perform(como(evaluador, get("/solicitudes/" + solicitudId + "/analisis-ia"))).andExpect(status().isNoContent());
         mvc.perform(como(evaluador, post("/solicitudes/" + solicitudId + "/analisis-ia/vista-previa"))
                 .contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andExpect(status().isOk());
         mvc.perform(como(evaluador, post("/solicitudes/" + solicitudId + "/analisis-ia"))
                 .contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andExpect(status().isOk());
-        mvc.perform(como(evaluador, get("/solicitudes/" + solicitudId + "/analisis-ia")))
-                .andExpect(jsonPath("$.generadoPor").value("Evaluador de Prueba"));
-        mvc.perform(como(evaluador(), get("/solicitudes/" + solicitudId + "/analisis-ia"))).andExpect(status().isForbidden());
+        mvc.perform(como(evaluador(), post("/solicitudes/" + solicitudId + "/analisis-ia"))
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andExpect(status().isForbidden());
 
         // Asistente
         when(clienteIa.completar(any(), org.mockito.ArgumentMatchers.eq(false))).thenReturn("Tienes 1 postulacion por revisar.");
@@ -287,5 +347,44 @@ class OfertasYPostulacionesTest extends PruebaIntegracion {
         mvc.perform(como(analista, post("/asistente/mensajes")).contentType(MediaType.APPLICATION_JSON)
                         .content(json(Map.of("mensajes", List.of(Map.of("rol", "otro", "texto", "hola"))))))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void cierraOfertasYElPortalFiltraPorUbicacionYFechaDeCierre() throws Exception {
+        Usuario analista = analista();
+        Long ofertaId = crearOferta(analista);
+        // Un borrador no se cierra
+        mvc.perform(como(analista, patch("/ofertas/" + ofertaId + "/cierre")).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("motivo", "SIN_CUPOS")))).andExpect(status().isConflict());
+        publicar(analista, ofertaId, true, 200);
+
+        String ubicacion = "Calbuco-" + System.nanoTime();
+        Map<String, Object> datos = new java.util.HashMap<>(oferta("Operador Sala Control", "Técnico B C"));
+        datos.put("ubicacion", ubicacion);
+        datos.put("fechaCierre", java.time.LocalDate.now().plusDays(5).toString());
+        mvc.perform(como(analista, put("/ofertas/" + ofertaId)).contentType(MediaType.APPLICATION_JSON).content(json(datos)))
+                .andExpect(jsonPath("$.fechaCierre").value(java.time.LocalDate.now().plusDays(5).toString()));
+        datos.put("fechaCierre", "2020-01-01");
+        mvc.perform(como(analista, put("/ofertas/" + ofertaId)).contentType(MediaType.APPLICATION_JSON).content(json(datos)))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(get("/public/ofertas").param("ubicacion", ubicacion.toLowerCase()))
+                .andExpect(jsonPath("$[*].id", hasItem(ofertaId.intValue())));
+        mvc.perform(get("/public/ofertas").param("ubicacion", "Punta Arenas inexistente"))
+                .andExpect(jsonPath("$[*].id", org.hamcrest.Matchers.not(hasItem(ofertaId.intValue()))));
+
+        // Cerrar por falta de cupos: sale del portal y no se puede volver a publicar
+        mvc.perform(como(analista, patch("/ofertas/" + ofertaId + "/cierre")).contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("motivo", "SIN_CUPOS", "comentario", "Se completaron las 2 vacantes"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("CERRADA"))
+                .andExpect(jsonPath("$.motivoCierreEtiqueta").value("Se completaron los cupos"))
+                .andExpect(jsonPath("$.cerradaEn").exists());
+        mvc.perform(get("/public/ofertas/" + ofertaId)).andExpect(status().isNotFound());
+        publicar(analista, ofertaId, true, 409);
+        mvc.perform(como(analista, patch("/ofertas/" + ofertaId + "/cierre")).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("motivo", "DECISION_ADMINISTRATIVA")))).andExpect(status().isConflict());
+        mvc.perform(como(analista, patch("/ofertas/" + ofertaId + "/cierre")).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of()))).andExpect(status().isBadRequest());
     }
 }

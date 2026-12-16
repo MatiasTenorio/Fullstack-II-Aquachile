@@ -36,6 +36,9 @@ import org.springframework.mock.web.MockMultipartFile;
 class SolicitudesTest extends PruebaIntegracion {
 
     @Autowired
+    private com.duoc.aquachile_backend.solicitud.SolicitudRepository solicitudRepository;
+
+    @Autowired
     private EntrevistaRepository entrevistaRepository;
 
     private static String entrevista(Instant inicio, String modalidad, String ubicacion) {
@@ -64,6 +67,9 @@ class SolicitudesTest extends PruebaIntegracion {
         Map<String, Object> datos = new HashMap<>();
         datos.put("estado", estado);
         datos.put("motivo", motivo);
+        if ("FINALIZADO".equals(estado)) {
+            datos.put("resultado", "RECOMENDABLE");
+        }
         mvc.perform(como(evaluador, patch("/solicitudes/" + id + "/estado")).contentType(MediaType.APPLICATION_JSON)
                         .content(json(datos)))
                 .andExpect(status().is(esperado));
@@ -265,10 +271,6 @@ class SolicitudesTest extends PruebaIntegracion {
                         .content(entrevista(manana(12), "ONLINE", null)))
                 .andExpect(status().isNotFound());
 
-        // Google Calendar no esta conectado
-        mvc.perform(como(evaluador, post("/solicitudes/" + id + "/entrevistas/" + entrevistaId + "/google")))
-                .andExpect(status().isConflict());
-
         // Agenda del calendario (rango valido, invertido y demasiado largo)
         String desde = Instant.now().toString();
         String hasta = Instant.now().plus(7, ChronoUnit.DAYS).toString();
@@ -332,9 +334,15 @@ class SolicitudesTest extends PruebaIntegracion {
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(pdf("cv-nuevo.pdf")));
 
+        // Sin resultado general no se puede finalizar
+        mvc.perform(como(evaluador, patch("/solicitudes/" + id + "/estado")).contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("estado", "FINALIZADO"))))
+                .andExpect(status().isBadRequest());
         cambiarEstado(evaluador, id, "FINALIZADO", "Informe entregado", 200);
         mvc.perform(como(evaluador, get("/solicitudes/" + id)))
                 .andExpect(jsonPath("$.estado").value("FINALIZADO"))
+                .andExpect(jsonPath("$.resultadoGeneralEtiqueta").value("Recomendable"))
+                .andExpect(jsonPath("$.atrasada").value(false))
                 .andExpect(jsonPath("$.informeDisponible").value(true));
         cambiarEstado(evaluador, id, "EN_PAUSA", "Ya no", 409);
 
@@ -397,5 +405,65 @@ class SolicitudesTest extends PruebaIntegracion {
         mvc.perform(como(analista, get("/solicitudes/999999999/cv"))).andExpect(status().isNotFound());
         mvc.perform(como(analista, get("/solicitudes/abc"))).andExpect(status().isBadRequest());
         assertThat(analista.getId()).isNotNull();
+    }
+
+    @Test
+    void laBitacoraRegistraObservacionesDelAnalistaYDelEvaluador() throws Exception {
+        Usuario analista = analista();
+        Usuario evaluador = evaluador();
+        Long id = crearSolicitud(analista, evaluador);
+
+        mvc.perform(como(analista, post("/solicitudes/" + id + "/observaciones")).contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("texto", "  El candidato pidió entrevista en la tarde  "))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.historial[0].comentario").value("Observación: El candidato pidió entrevista en la tarde"));
+        mvc.perform(como(evaluador, post("/solicitudes/" + id + "/observaciones")).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("texto", "Confirmado por teléfono")))).andExpect(status().isOk());
+        mvc.perform(como(evaluador, post("/solicitudes/" + id + "/observaciones")).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("texto", " ")))).andExpect(status().isBadRequest());
+        mvc.perform(como(evaluador(), post("/solicitudes/" + id + "/observaciones")).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("texto", "No es mía")))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void laJefaturaConsultaIndicadoresYSolicitudesSinPoderModificar() throws Exception {
+        Usuario analista = analista();
+        Usuario evaluador = evaluador();
+        Usuario jefatura = crearUsuario(com.duoc.aquachile_backend.auth.Rol.JEFATURA, "Jefatura de Prueba");
+        Long id = crearSolicitud(analista, evaluador);
+        agendar(evaluador, id, manana(9));
+        // Una solicitud antigua y abierta queda atrasada
+        Long antigua = crearSolicitud(analista, evaluador);
+        solicitudRepository.findById(antigua).orElseThrow().setFechaSolicitud(java.time.LocalDate.now().minusDays(30));
+
+        mvc.perform(como(jefatura, get("/gestion")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.plazoDias").value(10))
+                .andExpect(jsonPath("$.totales.solicitudes").value(org.hamcrest.Matchers.greaterThanOrEqualTo(2)))
+                .andExpect(jsonPath("$.atrasadas[*].solicitudId", hasItem(antigua.intValue())))
+                .andExpect(jsonPath("$.porMes.length()").value(6));
+        mvc.perform(como(jefatura, get("/gestion").param("evaluadorId", evaluador.getId().toString())))
+                .andExpect(jsonPath("$.porEvaluador.length()").value(1))
+                .andExpect(jsonPath("$.porEvaluador[0].nombre").value("Evaluador de Prueba"))
+                .andExpect(jsonPath("$.porEvaluador[0].abiertas").value(2))
+                .andExpect(jsonPath("$.porEvaluador[0].atrasadas").value(1))
+                .andExpect(jsonPath("$.porEvaluador[0].entrevistasAgendadas").value(1))
+                .andExpect(jsonPath("$.totales.atrasadas").value(1));
+        mvc.perform(como(jefatura, get("/gestion").param("desde", "2030-01-01").param("hasta", "2030-12-31")))
+                .andExpect(jsonPath("$.totales.solicitudes").value(0));
+        mvc.perform(como(jefatura, get("/gestion").param("desde", "2030-01-01").param("hasta", "2029-12-31")))
+                .andExpect(status().isBadRequest());
+
+        // Consulta solicitudes, pero no las modifica ni descarga archivos privados
+        mvc.perform(como(jefatura, get("/solicitudes"))).andExpect(status().isOk());
+        mvc.perform(como(jefatura, get("/solicitudes/" + antigua))).andExpect(jsonPath("$.atrasada").value(true));
+        mvc.perform(como(jefatura, get("/solicitudes/" + id + "/cv"))).andExpect(status().isForbidden());
+        mvc.perform(como(jefatura, patch("/solicitudes/" + id + "/estado")).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("estado", "EN_PAUSA", "motivo", "x")))).andExpect(status().isForbidden());
+        mvc.perform(como(jefatura, post("/solicitudes/" + id + "/observaciones")).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("texto", "x")))).andExpect(status().isForbidden());
+        mvc.perform(como(jefatura, get("/dashboard"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.solicitudesPorEstado").exists());
+        mvc.perform(como(evaluador, get("/gestion"))).andExpect(status().isForbidden());
     }
 }

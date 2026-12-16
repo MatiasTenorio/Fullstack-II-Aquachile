@@ -24,6 +24,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class OfertaService {
 
+    private static final java.time.ZoneId ZONA = java.time.ZoneId.of("America/Santiago");
+
     private final OfertaRepository ofertaRepository;
     private final PostulacionRepository postulacionRepository;
     private final UsuarioRepository usuarioRepository;
@@ -69,6 +71,9 @@ public class OfertaService {
     @Transactional
     public OfertaResponse cambiarPublicacion(Long id, boolean publicar, UsuarioActual actual) {
         Oferta oferta = buscarEntidad(id);
+        if (oferta.getEstado() == EstadoOferta.CERRADA) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La oferta está cerrada; crea una nueva para reabrir el proceso");
+        }
         if (publicar) {
             if (oferta.getEstado() == EstadoOferta.PUBLICADA) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "La oferta ya está publicada");
@@ -90,6 +95,30 @@ public class OfertaService {
         return OfertaResponse.from(oferta, postulacionRepository.countByOfertaId(id));
     }
 
+    /**
+     * Cierra la oferta por falta de cupos o por decision administrativa: sale del portal y ya no recibe
+     * postulaciones. Las postulaciones recibidas siguen su curso.
+     */
+    @Transactional
+    public OfertaResponse cerrar(Long id, CierreRequest request, UsuarioActual actual) {
+        Oferta oferta = buscarEntidad(id);
+        if (oferta.getEstado() == EstadoOferta.CERRADA) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La oferta ya está cerrada");
+        }
+        if (oferta.getEstado() == EstadoOferta.BORRADOR) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Una oferta en borrador no se cierra: elimínala si no se usará");
+        }
+        String comentario = request.comentario() == null || request.comentario().isBlank() ? null : request.comentario().trim();
+        oferta.setEstado(EstadoOferta.CERRADA);
+        oferta.setMotivoCierre(request.motivo());
+        oferta.setComentarioCierre(comentario);
+        oferta.setCerradaEn(Instant.now());
+        oferta.setActualizadaEn(Instant.now());
+        registro.registrar(actual.id(), TipoAccion.OFERTA_CERRADA, "Cerró la oferta " + referencia(oferta) + " ("
+                + request.motivo().getEtiqueta() + ")", comentario, null);
+        return OfertaResponse.from(oferta, postulacionRepository.countByOfertaId(id));
+    }
+
     /** Solo se elimina una oferta sin postulaciones; las demas se despublican para no perder el historial. */
     @Transactional
     public void eliminar(Long id, UsuarioActual actual) {
@@ -105,8 +134,8 @@ public class OfertaService {
     // ---------- Portal publico ----------
 
     @Transactional(readOnly = true)
-    public List<OfertaResponse> listarPublicadas(String busqueda, String familiaCargo, Modalidad modalidad) {
-        OfertaFiltro filtro = new OfertaFiltro(busqueda, familiaCargo, modalidad, EstadoOferta.PUBLICADA);
+    public List<OfertaResponse> listarPublicadas(String busqueda, String familiaCargo, Modalidad modalidad, String ubicacion) {
+        OfertaFiltro filtro = new OfertaFiltro(busqueda, familiaCargo, modalidad, EstadoOferta.PUBLICADA, ubicacion);
         return ofertaRepository.findAll(especificacion(filtro), Sort.by(Sort.Order.desc("fechaPublicacion"))).stream()
                 .map(o -> OfertaResponse.from(o, null))
                 .toList();
@@ -121,6 +150,7 @@ public class OfertaService {
     @Transactional(readOnly = true)
     public Oferta buscarPublicada(Long id) {
         return ofertaRepository.findByIdAndEstado(id, EstadoOferta.PUBLICADA)
+                .filter(o -> o.getFechaCierre() == null || !o.getFechaCierre().isBefore(java.time.LocalDate.now(ZONA)))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "La oferta no existe o ya no está disponible"));
     }
@@ -155,6 +185,7 @@ public class OfertaService {
         oferta.setBeneficios(limpiarLista(r.beneficios()));
         oferta.setSueldoMin(r.sueldoMin());
         oferta.setSueldoMax(r.sueldoMax());
+        oferta.setFechaCierre(r.fechaCierre());
     }
 
     /** Quita las lineas vacias y los espacios sobrantes de una lista escrita un elemento por linea. */
@@ -183,6 +214,14 @@ public class OfertaService {
             }
             if (filtro.estado() != null) {
                 condiciones.add(cb.equal(root.get("estado"), filtro.estado()));
+            }
+            if (filtro.ubicacion() != null && !filtro.ubicacion().isBlank()) {
+                condiciones.add(cb.like(cb.lower(root.get("ubicacion")), "%" + filtro.ubicacion().trim().toLowerCase() + "%"));
+            }
+            if (filtro.estado() == EstadoOferta.PUBLICADA) {
+                // En el portal, una oferta con la fecha de cierre vencida ya no recibe postulaciones
+                condiciones.add(cb.or(cb.isNull(root.get("fechaCierre")),
+                        cb.greaterThanOrEqualTo(root.get("fechaCierre"), java.time.LocalDate.now(ZONA))));
             }
             return cb.and(condiciones.toArray(new Predicate[0]));
         };

@@ -3,66 +3,13 @@ import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/api';
 import { NIVELES_IA } from '../data/catalogos';
 import { formatearFechaHora } from '../utils/fechas';
+import AvisoUsoIa from './AvisoUsoIa';
 import { ErrorTextoCv, extraerTextoCv } from '../utils/textoCv';
 import './AnalisisIa.css';
 
 const COLOR_BOTON = { backgroundColor: '#6f42c1', color: '#FFFFFF' };
 
-function Revision({ analisis, onRevisar }) {
-  const [conclusion, setConclusion] = useState('');
-  const [comentario, setComentario] = useState('');
-  const [error, setError] = useState('');
-  const [enviando, setEnviando] = useState(false);
-
-  if (analisis.revisado) {
-    const deAcuerdo = analisis.conclusion === 'DE_ACUERDO';
-    return (
-      <div className={`alert ${deAcuerdo ? 'alert-success' : 'alert-secondary'} py-2 mb-0 small`}>
-        <strong>Revisado por {analisis.revisadoPor}</strong> el {formatearFechaHora(analisis.revisadoEn)}:{' '}
-        {deAcuerdo ? 'de acuerdo con la orientación.' : 'con diferencias.'}
-        {analisis.comentario && <div className="mt-1">Comentario: {analisis.comentario}</div>}
-      </div>
-    );
-  }
-
-  const enviar = async (e) => {
-    e.preventDefault();
-    if (!conclusion) return setError('Indica si estás de acuerdo con el análisis');
-    if (conclusion === 'CON_DIFERENCIAS' && !comentario.trim()) return setError('Explica en qué no estás de acuerdo');
-    setError('');
-    setEnviando(true);
-    try {
-      await onRevisar({ conclusion, comentario: comentario.trim() || null });
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo registrar la revisión.');
-      setEnviando(false);
-    }
-  };
-
-  return (
-    <form className="alert alert-warning py-2 mb-0 small" onSubmit={enviar} noValidate>
-      <strong>Pendiente de revisión humana.</strong> Revisa el CV y registra tu conclusión: la IA solo orienta.
-      <div className="d-flex gap-3 my-2">
-        <div className="form-check">
-          <input className="form-check-input" type="radio" id="ia-acuerdo" name="conclusion" checked={conclusion === 'DE_ACUERDO'} onChange={() => setConclusion('DE_ACUERDO')} />
-          <label className="form-check-label" htmlFor="ia-acuerdo">Estoy de acuerdo</label>
-        </div>
-        <div className="form-check">
-          <input className="form-check-input" type="radio" id="ia-diferencias" name="conclusion" checked={conclusion === 'CON_DIFERENCIAS'} onChange={() => setConclusion('CON_DIFERENCIAS')} />
-          <label className="form-check-label" htmlFor="ia-diferencias">Tengo diferencias</label>
-        </div>
-      </div>
-      <label htmlFor="ia-comentario" className="form-label mb-1">
-        Comentario {conclusion === 'CON_DIFERENCIAS' ? '(obligatorio)' : '(opcional)'}
-      </label>
-      <textarea id="ia-comentario" className="form-control form-control-sm mb-2" rows={2} maxLength={500} value={comentario} onChange={(e) => setComentario(e.target.value)} />
-      {error && <div className="text-danger mb-2">{error}</div>}
-      <button type="submit" className="btn btn-sm btn-dark" disabled={enviando}>{enviando ? 'Guardando...' : 'Registrar revisión'}</button>
-    </form>
-  );
-}
-
-function Resultado({ analisis, onRevisar }) {
+function Resultado({ analisis }) {
   const r = analisis.resultado;
   const nivel = NIVELES_IA[r.nivel] ?? NIVELES_IA.BAJA;
   return (
@@ -132,10 +79,13 @@ function Resultado({ analisis, onRevisar }) {
         </div>
       )}
 
-      <Revision analisis={analisis} onRevisar={onRevisar} />
+      <div className="alert alert-secondary py-2 mb-0 small">
+        <strong>La IA solo orienta.</strong> Revisa el CV y decide tú: crear la solicitud o descartar la postulación.
+        Este análisis no se guarda; si sales de la página, deberás generarlo de nuevo.
+      </div>
 
       <p className="ia-pie mt-2 mb-0">
-        Generado por {analisis.generadoPor} el {formatearFechaHora(analisis.generadoEn)} con {analisis.modelo} (Groq).
+        Generado el {formatearFechaHora(analisis.generadoEn)} con {analisis.modelo} (Groq).
         Se enviaron {analisis.caracteresEnviados.toLocaleString('es-CL')} caracteres y se ocultaron {analisis.datosOcultados} datos personales.
       </p>
     </div>
@@ -156,15 +106,7 @@ function AnalisisIa({ rutaBase, cv }) {
     let cancelado = false;
     api('/ia/estado')
       .then((estado) => {
-        if (cancelado) return;
-        setEstadoIa(estado);
-        if (estado.disponible) {
-          api(`${rutaBase}/analisis-ia`).then((ultimo) => {
-            if (!cancelado) setAnalisis(ultimo);
-          }).catch(() => {
-            // si falla, se puede generar uno nuevo igual
-          });
-        }
+        if (!cancelado) setEstadoIa(estado);
       })
       .catch(() => {
         if (!cancelado) setEstadoIa({ disponible: false });
@@ -172,12 +114,17 @@ function AnalisisIa({ rutaBase, cv }) {
     return () => {
       cancelado = true;
     };
-  }, [api, rutaBase]);
+  }, [api]);
 
   if (!estadoIa) return null;
   if (!estadoIa.disponible) {
     return <p className="small text-muted mb-0">El análisis con IA no está activado en este servidor.</p>;
   }
+
+  // Tras cada uso se vuelve a consultar el estado para actualizar el aviso del límite diario
+  const actualizarUso = () => {
+    api('/ia/estado').then(setEstadoIa).catch(() => {});
+  };
 
   const mensaje = (e, porDefecto) => (e instanceof ApiError || e instanceof ErrorTextoCv ? e.message : porDefecto);
 
@@ -214,20 +161,16 @@ function AnalisisIa({ rutaBase, cv }) {
     } catch (e) {
       setError(mensaje(e, 'No se pudo completar el análisis.'));
       setPaso('confirmar');
+    } finally {
+      actualizarUso();
     }
   };
 
-  const revisar = async (revision) => {
-    const actualizado = await api(`/analisis-ia/${analisis.id}/revision`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(revision),
-    });
-    setAnalisis(actualizado);
-  };
+  const agotado = estadoIa.uso?.nivel === 'AGOTADO';
 
   return (
     <div>
+      <AvisoUsoIa uso={estadoIa.uso} />
       {error && <div className="alert alert-danger py-2 small" role="alert">{error}</div>}
 
       {(paso === 'confirmar' || paso === 'analizando') && vistaPrevia && (
@@ -243,18 +186,18 @@ function AnalisisIa({ rutaBase, cv }) {
             <button type="button" className="btn btn-sm btn-outline-secondary" disabled={paso === 'analizando'} onClick={() => { setVistaPrevia(null); setPaso('inicio'); }}>
               Cancelar
             </button>
-            <button type="button" className="btn btn-sm" style={COLOR_BOTON} disabled={paso === 'analizando'} onClick={enviar}>
+            <button type="button" className="btn btn-sm" style={COLOR_BOTON} disabled={paso === 'analizando' || agotado} onClick={enviar}>
               {paso === 'analizando' ? 'Analizando...' : 'Enviar a la IA'}
             </button>
           </div>
         </div>
       )}
 
-      {analisis && paso !== 'confirmar' && paso !== 'analizando' && <Resultado analisis={analisis} onRevisar={revisar} />}
+      {analisis && paso !== 'confirmar' && paso !== 'analizando' && <Resultado analisis={analisis} />}
 
       {(paso === 'inicio' || paso === 'preparando') && (
         <div className={`d-flex align-items-center gap-2 ${analisis ? 'mt-3' : ''}`}>
-          <button type="button" className="btn btn-sm" style={COLOR_BOTON} disabled={!cv || paso === 'preparando'} onClick={preparar}>
+          <button type="button" className="btn btn-sm" style={COLOR_BOTON} disabled={!cv || paso === 'preparando' || agotado} onClick={preparar}>
             <i className="bi bi-stars" aria-hidden="true"></i>{' '}
             {paso === 'preparando' ? 'Leyendo el CV...' : analisis ? 'Generar un análisis nuevo' : 'Analizar CV con IA'}
           </button>

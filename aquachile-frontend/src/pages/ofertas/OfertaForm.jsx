@@ -6,7 +6,7 @@ import { CARGOS_POR_FAMILIA, FAMILIAS_CARGO, MODALIDADES_OFERTA } from '../../da
 
 const VACIA = {
   familiaCargo: '', cargo: '', ubicacion: '', modalidad: 'PRESENCIAL', cupos: '1', descripcion: '',
-  funciones: '', requisitos: '', beneficios: '', sueldoMin: '', sueldoMax: '',
+  funciones: '', requisitos: '', beneficios: '', sueldoMin: '', sueldoMax: '', fechaCierre: '',
 };
 const OBLIGATORIOS = {
   familiaCargo: 'Selecciona el área', cargo: 'Selecciona el cargo', ubicacion: 'Escribe la ubicación',
@@ -37,6 +37,7 @@ function OfertaForm() {
           familiaCargo: o.familiaCargo, cargo: o.cargo, ubicacion: o.ubicacion, modalidad: o.modalidad,
           cupos: String(o.cupos), descripcion: o.descripcion, funciones: o.funciones, requisitos: o.requisitos,
           beneficios: o.beneficios, sueldoMin: String(o.sueldoMin), sueldoMax: o.sueldoMax ? String(o.sueldoMax) : '',
+          fechaCierre: o.fechaCierre ?? '',
         });
       })
       .catch((e) => {
@@ -66,6 +67,7 @@ function OfertaForm() {
     const minimo = Number(datos.sueldoMin);
     if (!datos.sueldoMin || !(minimo > 0)) nuevos.sueldoMin = 'Indica un sueldo mayor que 0';
     if (datos.sueldoMax && Number(datos.sueldoMax) < minimo) nuevos.sueldoMax = 'No puede ser menor que el mínimo';
+    if (datos.fechaCierre && datos.fechaCierre < new Date().toLocaleDateString('sv-SE')) nuevos.fechaCierre = 'La fecha de cierre no puede estar en el pasado';
     setErrores(nuevos);
     return Object.keys(nuevos).length === 0;
   };
@@ -84,6 +86,7 @@ function OfertaForm() {
           cupos: Number(datos.cupos),
           sueldoMin: Number(datos.sueldoMin),
           sueldoMax: datos.sueldoMax ? Number(datos.sueldoMax) : null,
+          fechaCierre: datos.fechaCierre || null,
         }),
       });
       navigate('/ofertas');
@@ -152,6 +155,11 @@ function OfertaForm() {
             <label htmlFor="sueldoMax" className="form-label">Sueldo bruto máximo (CLP)</label>
             <input id="sueldoMax" name="sueldoMax" type="number" min={1} step={1000} className={`form-control ${errores.sueldoMax ? 'is-invalid' : ''}`} value={datos.sueldoMax} onChange={cambiar} />
             {errores.sueldoMax ? <div className="invalid-feedback">{errores.sueldoMax}</div> : <div className="form-text">Déjalo vacío si el sueldo es un monto fijo.</div>}
+          </div>
+          <div className="col-md-6">
+            <label htmlFor="fechaCierre" className="form-label">Postulaciones hasta</label>
+            <input id="fechaCierre" name="fechaCierre" type="date" className={`form-control ${errores.fechaCierre ? 'is-invalid' : ''}`} value={datos.fechaCierre} onChange={cambiar} />
+            {errores.fechaCierre ? <div className="invalid-feedback">{errores.fechaCierre}</div> : <div className="form-text">Opcional. Después de esta fecha la oferta deja de aparecer en el portal.</div>}
           </div>
         </div>
 

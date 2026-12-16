@@ -2,11 +2,12 @@ import { apiFetch } from './api';
 
 // Llamadas del portal público de empleos: no llevan token de sesión.
 
-export function listarOfertasPublicas({ busqueda, familiaCargo, modalidad } = {}) {
+export function listarOfertasPublicas({ busqueda, familiaCargo, modalidad, ubicacion } = {}) {
   const parametros = new URLSearchParams();
   if (busqueda) parametros.set('busqueda', busqueda);
   if (familiaCargo) parametros.set('familiaCargo', familiaCargo);
   if (modalidad) parametros.set('modalidad', modalidad);
+  if (ubicacion) parametros.set('ubicacion', ubicacion);
   const consulta = parametros.toString();
   return apiFetch(`/public/ofertas${consulta ? `?${consulta}` : ''}`);
 }

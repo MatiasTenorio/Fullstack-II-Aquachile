@@ -76,7 +76,9 @@ describe('DetalleSolicitud', () => {
     await user.click(await screen.findByRole('button', { name: 'Agendar entrevista' }));
     fireEvent.change(screen.getByLabelText('Fecha y hora'), { target: { value: '2030-01-10T10:00' } });
     await user.selectOptions(screen.getByLabelText('Duración'), '45');
-    await user.type(screen.getByLabelText('Enlace de la reunión'), 'https://meet.ejemplo.test/abc');
+    expect(screen.getByText(/generará el enlace de Google Meet/)).toBeInTheDocument();
+    expect(screen.getByText(/siempre recibe la invitación/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Participantes adicionales'), 'evaluador.demo@gmail.com, otro@gmail.com');
     await user.click(screen.getByRole('button', { name: 'Agendar' }));
 
     const llamada = auth.api.mock.calls.find(([ruta]) => ruta === '/solicitudes/5/entrevistas');
@@ -85,7 +87,8 @@ describe('DetalleSolicitud', () => {
       inicio: new Date('2030-01-10T10:00').toISOString(),
       duracionMinutos: 45,
       modalidad: 'ONLINE',
-      ubicacion: 'https://meet.ejemplo.test/abc',
+      ubicacion: '',
+      invitados: ['evaluador.demo@gmail.com', 'otro@gmail.com'],
     });
     expect(await screen.findByText('En Proceso')).toBeInTheDocument();
     expect(screen.getByText('Agendada')).toBeInTheDocument();
@@ -167,12 +170,44 @@ describe('DetalleSolicitud', () => {
     );
     const user = userEvent.setup();
     renderWithRouter();
-    await user.click(await screen.findByRole('button', { name: 'Finalizar solicitud' }));
+    const boton = await screen.findByRole('button', { name: 'Finalizar solicitud' });
+    // Sin resultado general no se puede finalizar
+    expect(boton).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText('Resultado general'), 'RECOMENDABLE_CON_OBSERVACIONES');
+    await user.click(boton);
     expect(auth.api).toHaveBeenCalledWith('/solicitudes/5/estado', expect.objectContaining({
       method: 'PATCH',
-      body: JSON.stringify({ estado: 'FINALIZADO' }),
+      body: JSON.stringify({ estado: 'FINALIZADO', resultado: 'RECOMENDABLE_CON_OBSERVACIONES' }),
     }));
     expect(await screen.findByText('Completo')).toBeInTheDocument();
+  });
+
+  it('agrega observaciones a la bitácora y valida que no estén vacías', async () => {
+    // DetalleSolicitud
+    simularApi(solicitud, { ...solicitud, historial: [{ id: 1, comentario: 'Observación: Llamar en la tarde', usuarioNombre: 'Analista', fecha: '2026-12-15T20:00:00Z' }] });
+    const user = userEvent.setup();
+    renderWithRouter();
+    await user.click(await screen.findByRole('button', { name: 'Agregar' }));
+    expect(screen.getByText('Escribe la observación')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Nueva observación'), 'Llamar en la tarde');
+    await user.click(screen.getByRole('button', { name: 'Agregar' }));
+    expect(auth.api).toHaveBeenCalledWith('/solicitudes/5/observaciones', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ texto: 'Llamar en la tarde' }),
+    }));
+    expect(await screen.findByText('Observación agregada a la bitácora.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Nueva observación')).toHaveValue('');
+  });
+
+  it('a la jefatura le muestra la solicitud sin acciones ni archivos privados', async () => {
+    // DetalleSolicitud
+    auth.usuarioActual = { rol: 'JEFATURA', nombre: 'Jefa' };
+    simularApi({ ...solicitud, atrasada: true, plazo: '2026-12-01', resultadoGeneralEtiqueta: null }, solicitud);
+    renderWithRouter();
+    expect(await screen.findByText(/El CV es privado/)).toBeInTheDocument();
+    expect(screen.getByText(/Atrasada: el plazo era el/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Nueva observación')).not.toBeInTheDocument();
+    expect(screen.queryByText('Carpeta privada')).not.toBeInTheDocument();
+    expect(auth.descargar).not.toHaveBeenCalled();
   });
 
   it('exige un motivo para pausar', async () => {

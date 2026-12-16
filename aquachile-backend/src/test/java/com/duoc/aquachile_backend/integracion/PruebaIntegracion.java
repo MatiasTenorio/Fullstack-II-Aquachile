@@ -82,7 +82,7 @@ public abstract class PruebaIntegracion {
     protected Usuario crearUsuario(Rol rol, String nombre) {
         Usuario usuario = new Usuario();
         usuario.setNombre(nombre);
-        usuario.setEmail("prueba-" + UUID.randomUUID() + "@aquachile.test");
+        usuario.setEmail("prueba-" + UUID.randomUUID() + "@aquachile.cl");
         usuario.setRol(rol);
         usuario.setPasswordHash(passwordEncoder.encode(CLAVE));
         return usuarioRepository.save(usuario);

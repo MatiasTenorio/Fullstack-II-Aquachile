@@ -87,15 +87,15 @@ class AutenticacionYUsuariosTest extends PruebaIntegracion {
         Usuario admin = administrador();
 
         Number id = leer(mvc.perform(como(admin, post("/usuarios")).contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("nombre", "  Nueva Analista ", "email", "Nueva.Analista@AquaChile.test",
+                        .content(json(Map.of("nombre", "  Nueva Analista ", "email", "Nueva.Analista@AquaChile.cl",
                                 "rol", "ANALISTA_RECLUTAMIENTO"))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.nombre").value("Nueva Analista"))
-                .andExpect(jsonPath("$.email").value("nueva.analista@aquachile.test"))
+                .andExpect(jsonPath("$.email").value("nueva.analista@aquachile.cl"))
                 .andReturn(), "$.id");
 
         mvc.perform(como(admin, post("/usuarios")).contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("nombre", "Otra", "email", "nueva.analista@aquachile.test", "rol", "ADMINISTRADOR"))))
+                        .content(json(Map.of("nombre", "Otra", "email", "nueva.analista@aquachile.cl", "rol", "ADMINISTRADOR"))))
                 .andExpect(status().isConflict());
         mvc.perform(como(admin, post("/usuarios")).contentType(MediaType.APPLICATION_JSON)
                         .content(json(Map.of("nombre", "", "email", "x"))))
@@ -118,7 +118,7 @@ class AutenticacionYUsuariosTest extends PruebaIntegracion {
 
         mvc.perform(como(admin, get("/usuarios")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].email", hasItem("nueva.analista@aquachile.test")));
+                .andExpect(jsonPath("$[*].email", hasItem("nueva.analista@aquachile.cl")));
         mvc.perform(como(admin, get("/usuarios/" + admin.getId() + "/acciones")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.acciones[*].tipo", hasItem("USUARIO_CREADO")))
@@ -181,11 +181,11 @@ class AutenticacionYUsuariosTest extends PruebaIntegracion {
     @Test
     void unCorreoDesconocidoRecibeLaMismaRespuestaSinEnviarNada() throws Exception {
         mvc.perform(post("/auth/password/codigo").contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("email", "nadie-" + System.nanoTime() + "@aquachile.test"))))
+                        .content(json(Map.of("email", "nadie-" + System.nanoTime() + "@aquachile.cl"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mensaje").exists());
         mvc.perform(post("/auth/password/restablecer").contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("email", "nadie@aquachile.test", "codigo", "123456", "nuevaPassword", "NuevaClave1"))))
+                        .content(json(Map.of("email", "nadie@aquachile.cl", "codigo", "123456", "nuevaPassword", "NuevaClave1"))))
                 .andExpect(status().isBadRequest());
         verify(correo, never()).enviar(anyString(), anyString(), anyString());
     }
@@ -243,5 +243,57 @@ class AutenticacionYUsuariosTest extends PruebaIntegracion {
 
         mvc.perform(como(admin, post("/usuarios/" + objetivo.getId() + "/password/codigo")))
                 .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void elAccesoInternoEsSoloParaElDominioCorporativo() throws Exception {
+        mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("email", "persona@gmail.com", "password", CLAVE))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.mensaje").value("El acceso interno es solo para cuentas corporativas @aquachile.cl"));
+        mvc.perform(como(administrador(), post("/usuarios")).contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("nombre", "Externa", "email", "externa@gmail.com", "rol", "ANALISTA_RECLUTAMIENTO"))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void elAdministradorVeElRegistroDeCorreos() throws Exception {
+        Usuario usuario = analista();
+        mvc.perform(post("/auth/password/codigo").contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("email", usuario.getEmail())))).andExpect(status().isOk());
+
+        mvc.perform(como(administrador(), get("/correos")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].destinatario", org.hamcrest.Matchers.hasItem(usuario.getEmail())))
+                .andExpect(jsonPath("$[0].tipoEtiqueta").exists());
+        mvc.perform(como(usuario, get("/correos"))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void elAccesoCorporativoSimuladoEntregaUnCodigoDeUnSoloUso() throws Exception {
+        Usuario usuario = analista();
+        String codigo = leer(mvc.perform(post("/auth/entra-simulado/autorizar").contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("email", usuario.getEmail(), "password", CLAVE))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.proveedor").value("Microsoft Entra ID (simulado)"))
+                .andReturn(), "$.codigo");
+
+        mvc.perform(post("/auth/entra-simulado/token").contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("codigo", codigo))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").exists())
+                .andExpect(jsonPath("$.usuario.email").value(usuario.getEmail()));
+        // El codigo sirve una sola vez, y no sirve un token de sesion ni un texto cualquiera
+        mvc.perform(post("/auth/entra-simulado/token").contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("codigo", codigo)))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/entra-simulado/token").contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("codigo", token(usuario).substring(7))))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/entra-simulado/token").contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("codigo", "no-es-un-codigo")))).andExpect(status().isUnauthorized());
+        // Cuentas externas o claves incorrectas no reciben codigo
+        mvc.perform(post("/auth/entra-simulado/autorizar").contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("email", "x@gmail.com", "password", CLAVE)))).andExpect(status().isForbidden());
+        mvc.perform(post("/auth/entra-simulado/autorizar").contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("email", usuario.getEmail(), "password", "mala")))).andExpect(status().isUnauthorized());
     }
 }

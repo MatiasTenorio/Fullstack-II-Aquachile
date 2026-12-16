@@ -3,7 +3,6 @@ package com.duoc.aquachile_backend.ia;
 import com.duoc.aquachile_backend.auditoria.RegistroAcciones;
 import com.duoc.aquachile_backend.auditoria.TipoAccion;
 import com.duoc.aquachile_backend.auth.UsuarioActual;
-import com.duoc.aquachile_backend.auth.UsuarioRepository;
 import com.duoc.aquachile_backend.ofertas.Oferta;
 import com.duoc.aquachile_backend.postulaciones.Postulacion;
 import com.duoc.aquachile_backend.postulaciones.PostulacionRepository;
@@ -13,7 +12,6 @@ import com.duoc.aquachile_backend.solicitud.SolicitudService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -28,7 +26,8 @@ import tools.jackson.databind.ObjectMapper;
  * Analisis de CV con IA como apoyo al analista y al evaluador. Reglas:
  * - Antes de enviar, se quitan los datos personales (Anonimizador) y la persona ve el texto exacto.
  * - El modelo evalua criterios fijos y debe citar la evidencia del CV; el puntaje lo calcula el sistema.
- * - El resultado es orientativo: no cambia ningun estado y queda pendiente de revision humana.
+ * - El resultado es orientativo y no se guarda: no cambia ningun estado. La decision (crear la solicitud o
+ *   descartar la postulacion) la toma siempre una persona.
  */
 @Slf4j
 @Service
@@ -40,20 +39,19 @@ public class AnalisisCvService {
 
     private final ClienteIa clienteIa;
     private final IaConfig config;
-    private final AnalisisIaRepository analisisRepository;
     private final PostulacionService postulacionService;
     private final PostulacionRepository postulacionRepository;
     private final SolicitudService solicitudService;
-    private final UsuarioRepository usuarioRepository;
     private final RegistroAcciones registro;
     private final ObjectMapper json;
+    private final UsoIa uso;
 
     /** Contexto del cargo contra el que se compara el CV. */
     private record Cargo(String nombre, String familia, String funciones, String requisitos) {
     }
 
     public EstadoIaResponse estado() {
-        return new EstadoIaResponse(config.disponible(), "Groq", config.getModelo());
+        return new EstadoIaResponse(config.disponible(), "Groq", config.getModelo(), uso.resumen());
     }
 
     // ---------- Postulaciones (solo analista) ----------
@@ -67,19 +65,11 @@ public class AnalisisCvService {
     @Transactional
     public AnalisisIaResponse analizarPostulacion(Long id, String textoCv, UsuarioActual actual) {
         Postulacion postulacion = postulacionService.buscarEntidad(id);
-        AnalisisIa analisis = analizar(textoCv, postulacion.getCandidato().getNombre(), cargoDe(postulacion.getOferta()), actual);
-        analisis.setPostulacion(postulacion);
-        analisisRepository.save(analisis);
+        AnalisisIaResponse analisis = analizar(textoCv, postulacion.getCandidato().getNombre(), cargoDe(postulacion.getOferta()));
         registro.registrar(actual.id(), TipoAccion.IA_ANALISIS_GENERADO,
                 "Análisis de CV con IA de la postulación #" + id + " (" + postulacion.getOferta().getCargo()
-                        + "): coincidencia orientativa " + analisis.getPuntaje() + "/100", null, null);
-        return aResponse(analisis);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<AnalisisIaResponse> ultimoDePostulacion(Long id) {
-        postulacionService.buscarEntidad(id);
-        return analisisRepository.findFirstByPostulacionIdOrderByGeneradoEnDesc(id).map(this::aResponse);
+                        + "): coincidencia orientativa " + analisis.resultado().puntaje() + "/100", null, null);
+        return analisis;
     }
 
     // ---------- Solicitudes (analista o evaluador asignado) ----------
@@ -97,47 +87,11 @@ public class AnalisisCvService {
         Cargo cargo = postulacionRepository.findBySolicitudId(id)
                 .map(p -> cargoDe(p.getOferta()))
                 .orElse(new Cargo(solicitud.getCargo(), solicitud.getFamiliaCargo(), null, null));
-        AnalisisIa analisis = analizar(textoCv, solicitud.getCandidato().getNombre(), cargo, actual);
-        analisis.setSolicitud(solicitud);
-        analisisRepository.save(analisis);
+        AnalisisIaResponse analisis = analizar(textoCv, solicitud.getCandidato().getNombre(), cargo);
         registro.registrar(actual.id(), TipoAccion.IA_ANALISIS_GENERADO,
                 "Análisis de CV con IA de la solicitud " + RegistroAcciones.referencia(solicitud)
-                        + ": coincidencia orientativa " + analisis.getPuntaje() + "/100", null, solicitud);
-        return aResponse(analisis);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<AnalisisIaResponse> ultimoDeSolicitud(Long id, UsuarioActual actual) {
-        solicitudConAcceso(id, actual);
-        return analisisRepository.findFirstBySolicitudIdOrderByGeneradoEnDesc(id).map(this::aResponse);
-    }
-
-    // ---------- Revision humana ----------
-
-    @Transactional
-    public AnalisisIaResponse revisar(Long analisisId, RevisionRequest revision, UsuarioActual actual) {
-        AnalisisIa analisis = analisisRepository.findById(analisisId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Análisis no encontrado"));
-        if (analisis.getSolicitud() != null) {
-            solicitudService.verificarAcceso(analisis.getSolicitud(), actual);
-        } else if (actual.rol() != com.duoc.aquachile_backend.auth.Rol.ANALISTA_RECLUTAMIENTO) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo el analista revisa los análisis de postulaciones");
-        }
-        String comentario = revision.comentario() == null ? null : revision.comentario().strip();
-        if (revision.conclusion() == AnalisisIa.Conclusion.CON_DIFERENCIAS && (comentario == null || comentario.isEmpty())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Explica en qué no estás de acuerdo con el análisis");
-        }
-        analisis.setRevisadoPor(usuarioRepository.getReferenceById(actual.id()));
-        analisis.setRevisadoEn(Instant.now());
-        analisis.setConclusionRevision(revision.conclusion());
-        analisis.setComentarioRevision(comentario == null || comentario.isEmpty() ? null : comentario);
-        String destino = analisis.getSolicitud() != null
-                ? "la solicitud " + RegistroAcciones.referencia(analisis.getSolicitud())
-                : "la postulación #" + analisis.getPostulacion().getId();
-        String texto = revision.conclusion() == AnalisisIa.Conclusion.DE_ACUERDO ? "de acuerdo" : "con diferencias";
-        registro.registrar(actual.id(), TipoAccion.IA_ANALISIS_REVISADO,
-                "Revisó el análisis con IA de " + destino + " (" + texto + ")", analisis.getComentarioRevision(), analisis.getSolicitud());
-        return aResponse(analisisRepository.save(analisis));
+                        + ": coincidencia orientativa " + analisis.resultado().puntaje() + "/100", null, solicitud);
+        return analisis;
     }
 
     // ---------- Logica comun ----------
@@ -149,7 +103,7 @@ public class AnalisisCvService {
                 "Groq", config.getModelo());
     }
 
-    private AnalisisIa analizar(String textoCv, String nombre, Cargo cargo, UsuarioActual actual) {
+    private AnalisisIaResponse analizar(String textoCv, String nombre, Cargo cargo) {
         Anonimizador.Resultado limpio = Anonimizador.anonimizar(textoCv, nombre);
         String enviado = recortar(limpio.texto());
         if (enviado.length() < 80) {
@@ -160,15 +114,7 @@ public class AnalisisCvService {
                 MensajeIa.sistema(instrucciones()),
                 MensajeIa.usuario(pedido(cargo, enviado))), true);
         ResultadoAnalisis resultado = interpretar(respuesta);
-
-        AnalisisIa analisis = new AnalisisIa();
-        analisis.setResultado(json.writeValueAsString(resultado));
-        analisis.setPuntaje(resultado.puntaje());
-        analisis.setModelo(clienteIa.modelo());
-        analisis.setCaracteresEnviados(enviado.length());
-        analisis.setDatosOcultados(limpio.datosOcultados());
-        analisis.setGeneradoPor(usuarioRepository.getReferenceById(actual.id()));
-        return analisis;
+        return new AnalisisIaResponse(resultado, clienteIa.modelo(), enviado.length(), limpio.datosOcultados(), Instant.now());
     }
 
     private String recortar(String texto) {
@@ -289,13 +235,5 @@ public class AnalisisCvService {
         Solicitud solicitud = solicitudService.buscarEntidad(id);
         solicitudService.verificarAcceso(solicitud, actual);
         return solicitud;
-    }
-
-    private AnalisisIaResponse aResponse(AnalisisIa a) {
-        ResultadoAnalisis resultado = json.readValue(a.getResultado(), ResultadoAnalisis.class);
-        return new AnalisisIaResponse(a.getId(), resultado, a.getModelo(), a.getCaracteresEnviados(), a.getDatosOcultados(),
-                a.getGeneradoPor().getNombre(), a.getGeneradoEn(), a.getRevisadoEn() != null,
-                a.getRevisadoPor() == null ? null : a.getRevisadoPor().getNombre(), a.getRevisadoEn(),
-                a.getConclusionRevision(), a.getComentarioRevision());
     }
 }

@@ -5,6 +5,7 @@ import { ApiError, guardarArchivo } from '../../services/api';
 import { ESTADOS_POSTULACION_UI, ESTADOS_UI, MODALIDADES_OFERTA } from '../../data/catalogos';
 import { formatearFechaHora } from '../../utils/fechas';
 import { formatearSueldo } from '../../utils/formato';
+import CarpetaPrivada from '../../components/CarpetaPrivada';
 import CvPreview from '../../components/CvPreview';
 import MotivoForm from '../../components/MotivoForm';
 import AnalisisIa from '../../components/AnalisisIa';
@@ -232,6 +233,7 @@ function DetallePostulacion() {
               {cv && <CvPreview url={cv.url} nombreArchivo={cv.nombre} />}
             </div>
           </section>
+          <CarpetaPrivada ruta={`/postulaciones/${id}`} recargar={postulacion.estado} />
         </div>
       </div>
     </div>

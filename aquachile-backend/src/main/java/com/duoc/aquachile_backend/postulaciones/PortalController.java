@@ -33,16 +33,15 @@ public class PortalController {
     private final PostulacionService postulacionService;
 
     @Operation(summary = "Ofertas publicadas (público)")
-
     @GetMapping
     public List<OfertaResponse> listar(@RequestParam(required = false) String busqueda,
                                        @RequestParam(required = false) String familiaCargo,
-                                       @RequestParam(required = false) Modalidad modalidad) {
-        return ofertaService.listarPublicadas(busqueda, familiaCargo, modalidad);
+                                       @RequestParam(required = false) Modalidad modalidad,
+                                       @RequestParam(required = false) String ubicacion) {
+        return ofertaService.listarPublicadas(busqueda, familiaCargo, modalidad, ubicacion);
     }
 
     @Operation(summary = "Detalle de una oferta publicada (público)")
-
     @GetMapping("/{id}")
     public OfertaResponse obtener(@PathVariable Long id) {
         return ofertaService.obtenerPublicada(id);

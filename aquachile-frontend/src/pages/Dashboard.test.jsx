@@ -12,9 +12,9 @@ const entrevista = {
   inicio: '2030-01-10T13:00:00Z', fin: '2030-01-10T14:00:00Z', modalidad: 'ONLINE', estado: 'AGENDADA',
 };
 
-function renderPagina() {
+function renderPagina(ruta = '/dashboard') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[ruta]}>
       <Dashboard />
     </MemoryRouter>
   );
@@ -67,5 +67,17 @@ describe('Dashboard', () => {
     expect(await screen.findByText('Profesional Evaluador (activos)')).toBeInTheDocument();
     expect(screen.getByText('Cuentas inactivas')).toBeInTheDocument();
     expect(screen.queryByText('Solicitudes por estado')).not.toBeInTheDocument();
+  });
+
+  it('muestra el resultado de autorizar Google Calendar al volver del inicio de sesión', async () => {
+    // Dashboard
+    // Google vuelve a /dashboard?google=...: conectado o cancelado
+    auth.usuarioActual = { nombre: 'Evaluador Prueba', rol: 'PROFESIONAL_EVALUADOR' };
+    auth.api.mockResolvedValue({ solicitudesPorEstado: porEstado, proximasEntrevistas: [] });
+    const { unmount } = renderPagina('/dashboard?google=conectado');
+    expect(await screen.findByText(/Google Calendar quedó conectado/)).toBeInTheDocument();
+    unmount();
+    renderPagina('/dashboard?google=cancelado');
+    expect(await screen.findByText(/No autorizaste Google Calendar/)).toBeInTheDocument();
   });
 });

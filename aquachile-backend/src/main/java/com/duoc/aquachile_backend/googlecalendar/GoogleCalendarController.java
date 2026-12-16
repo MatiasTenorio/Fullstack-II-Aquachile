@@ -13,7 +13,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,9 +26,9 @@ import org.springframework.web.bind.annotation.RestController;
 public class GoogleCalendarController {
 
     private final GoogleCalendarService calendarService;
+    private final com.duoc.aquachile_backend.entrevista.EntrevistaService entrevistaService;
 
     @Operation(summary = "Ver si la cuenta de Google del evaluador está conectada")
-
     @GetMapping("/estado")
     @PreAuthorize(Permisos.SOLO_EVALUADOR)
     public GoogleCalendarEstadoResponse estado(@AuthenticationPrincipal Jwt jwt) {
@@ -59,11 +58,25 @@ public class GoogleCalendarController {
         return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(destino)).build();
     }
 
-    @Operation(summary = "Desconectar la cuenta de Google")
-
-    @DeleteMapping("/conexion")
+    /** El calendario lo llama al abrirse: copia las entrevistas que aun no estan en Google Calendar. */
+    @Operation(summary = "Sincronizar con Google Calendar: copia las entrevistas pendientes y aplica las borradas o movidas en Google")
+    @PostMapping("/sincronizacion")
     @PreAuthorize(Permisos.SOLO_EVALUADOR)
-    public GoogleCalendarEstadoResponse desconectar(@AuthenticationPrincipal Jwt jwt) {
-        return calendarService.desconectar(UsuarioActual.from(jwt));
+    public SincronizacionResponse sincronizar(@AuthenticationPrincipal Jwt jwt) {
+        return entrevistaService.sincronizarConGoogle(UsuarioActual.from(jwt));
+    }
+
+    /** Feriados de Chile en el rango, para marcarlos en el calendario. Vacio si la cuenta no esta conectada. */
+    @Operation(summary = "Feriados de Chile (desde el calendario público de Google)")
+    @GetMapping("/feriados")
+    @PreAuthorize(Permisos.SOLO_EVALUADOR)
+    public java.util.List<FeriadoResponse> feriados(@RequestParam java.time.Instant desde,
+                                                    @RequestParam java.time.Instant hasta,
+                                                    @AuthenticationPrincipal Jwt jwt) {
+        if (!hasta.isAfter(desde) || java.time.Duration.between(desde, hasta).toDays() > 62) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "El rango de fechas no es valido");
+        }
+        return calendarService.feriados(UsuarioActual.from(jwt), desde, hasta);
     }
 }

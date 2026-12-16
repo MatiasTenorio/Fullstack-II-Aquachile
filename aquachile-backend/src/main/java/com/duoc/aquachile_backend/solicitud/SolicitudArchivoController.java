@@ -27,7 +27,6 @@ public class SolicitudArchivoController {
     private final SolicitudArchivoService archivoService;
 
     @Operation(summary = "Subir o reemplazar el CV de la solicitud (PDF, DOC o DOCX, máx. 5 MB)")
-
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize(Permisos.SOLO_ANALISTA)
     public SolicitudResponse subir(@PathVariable Long solicitudId,
@@ -37,7 +36,6 @@ public class SolicitudArchivoController {
     }
 
     @Operation(summary = "Descargar el CV de la solicitud")
-
     @GetMapping
     @PreAuthorize(Permisos.ANALISTA_O_EVALUADOR)
     public ResponseEntity<byte[]> descargar(@PathVariable Long solicitudId, @AuthenticationPrincipal Jwt jwt) {

@@ -105,6 +105,49 @@ describe('Administración de ofertas', () => {
     expect(screen.queryByText('Castro')).not.toBeInTheDocument();
   });
 
+  it('cierra una oferta indicando el motivo', async () => {
+    const user = userEvent.setup();
+    auth.api.mockImplementation(async (ruta, opciones) => {
+      if (ruta === '/ofertas/1/cierre') {
+        return { ...ofertas[0], estado: 'CERRADA', motivoCierreEtiqueta: 'Se completaron los cupos', comentarioCierre: 'Vacantes cubiertas' };
+      }
+      if (opciones?.method) return {};
+      return ofertas;
+    });
+    renderEn('/ofertas');
+    await screen.findByText('Operador Sala Control');
+    expect(within(fila('Jefe de SSO')).queryByRole('button', { name: 'Cerrar' })).not.toBeInTheDocument();
+    await user.click(within(fila('Operador Sala Control')).getByRole('button', { name: 'Cerrar' }));
+    await user.click(screen.getByRole('button', { name: 'Cerrar oferta' }));
+    expect(screen.getByText('Elige el motivo del cierre')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Motivo del cierre'), 'SIN_CUPOS');
+    await user.type(screen.getByLabelText('Comentario (opcional)'), 'Vacantes cubiertas');
+    await user.click(screen.getByRole('button', { name: 'Cerrar oferta' }));
+    expect(auth.api).toHaveBeenCalledWith('/ofertas/1/cierre', expect.objectContaining({
+      method: 'PATCH', body: JSON.stringify({ motivo: 'SIN_CUPOS', comentario: 'Vacantes cubiertas' }),
+    }));
+    expect(await screen.findByText(/ya no recibe postulaciones/)).toBeInTheDocument();
+    expect(screen.getByText('Se completaron los cupos: Vacantes cubiertas')).toBeInTheDocument();
+    expect(within(fila('Operador Sala Control')).queryByRole('link', { name: 'Editar' })).not.toBeInTheDocument();
+  });
+
+  it('informa el error al cerrar y permite volver', async () => {
+    const user = userEvent.setup();
+    auth.api.mockImplementation(async (ruta, opciones) => {
+      if (ruta === '/ofertas/1/cierre') throw new ApiError(409, 'La oferta ya está cerrada');
+      if (opciones?.method) return {};
+      return ofertas;
+    });
+    renderEn('/ofertas');
+    await screen.findByText('Operador Sala Control');
+    await user.click(within(fila('Operador Sala Control')).getByRole('button', { name: 'Cerrar' }));
+    await user.selectOptions(screen.getByLabelText('Motivo del cierre'), 'DECISION_ADMINISTRATIVA');
+    await user.click(screen.getByRole('button', { name: 'Cerrar oferta' }));
+    expect(await screen.findByText('La oferta ya está cerrada')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(screen.queryByLabelText('Motivo del cierre')).not.toBeInTheDocument();
+  });
+
   it('avisa si no se pueden cargar las ofertas', async () => {
     auth.api.mockRejectedValue(new Error('red'));
     renderEn('/ofertas');

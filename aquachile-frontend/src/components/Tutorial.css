@@ -1,0 +1,36 @@
+.tutorial-fondo {
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 31, 51, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1060;
+  padding: 1rem;
+}
+
+.tutorial {
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 1.4rem;
+  max-width: 460px;
+  width: 100%;
+  text-align: left;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+}
+
+.tutorial-puntos {
+  display: flex;
+  gap: 6px;
+}
+
+.tutorial-puntos span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c9d4de;
+}
+
+.tutorial-puntos span.activo {
+  background: #0b3a5b;
+}

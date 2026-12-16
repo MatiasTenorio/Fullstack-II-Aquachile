@@ -35,6 +35,7 @@ public class SecurityConfig {
                 // Documentacion Swagger: solo describe la API; cada endpoint sigue pidiendo su token
                 .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
+                .requestMatchers(HttpMethod.POST, "/auth/entra-simulado/autorizar", "/auth/entra-simulado/token").permitAll()
                 // Portal publico de empleos: ver ofertas publicadas y postular sin iniciar sesion
                 .requestMatchers(HttpMethod.GET, "/public/ofertas", "/public/ofertas/*").permitAll()
                 .requestMatchers(HttpMethod.POST, "/public/ofertas/*/postulaciones").permitAll()

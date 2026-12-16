@@ -1,26 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/api';
 import { ESTADOS_ENTREVISTA_UI, ETIQUETA_MODALIDAD, ROLES } from '../data/catalogos';
 import { capitalizar, formatearHora } from '../utils/fechas';
-import { redirigir } from '../utils/navegador';
 import EntrevistaForm from '../components/EntrevistaForm';
 import './Calendario.css';
 
 const NOMBRES_DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const MAX_EVENTOS_POR_DIA = 3;
 
-// Mensaje que se muestra al volver desde la página de autorización de Google (?google=...)
-const RESULTADO_GOOGLE = {
-  conectado: { tipo: 'success', texto: 'Tu cuenta de Google quedó conectada. Las entrevistas que agendes aparecerán también en tu Google Calendar.' },
-  cancelado: { tipo: 'warning', texto: 'No se conectó la cuenta de Google porque la autorización fue cancelada.' },
-  error: { tipo: 'warning', texto: 'No se pudo conectar la cuenta de Google. Intenta nuevamente.' },
-};
-
 const dos = (n) => String(n).padStart(2, '0');
 
 // Clave de un día en hora local, ej: "2026-11-19". Sirve para agrupar las entrevistas por día.
+// Para no consultar Google en cada cambio de pestaña
+const ESPERA_SINCRONIZACION_MS = 15000;
+
 function claveDia(fecha) {
   return `${fecha.getFullYear()}-${dos(fecha.getMonth() + 1)}-${dos(fecha.getDate())}`;
 }
@@ -64,11 +59,6 @@ function Calendario() {
 
   // Google Calendar (solo el evaluador): { habilitado, conectado, googleEmail }
   const [google, setGoogle] = useState(null);
-  const [avisoGoogle, setAvisoGoogle] = useState(null);
-  const [ocupadoGoogle, setOcupadoGoogle] = useState(false);
-  const [parametros, setParametros] = useSearchParams();
-  const resultadoGoogle = parametros.get('google');
-
   useEffect(() => {
     if (!esEvaluador) return undefined;
     let cancelado = false;
@@ -83,38 +73,6 @@ function Calendario() {
       cancelado = true;
     };
   }, [api, esEvaluador]);
-
-  // Al volver desde Google se muestra el resultado y se limpia el parámetro de la dirección
-  useEffect(() => {
-    if (!resultadoGoogle) return;
-    setAvisoGoogle(RESULTADO_GOOGLE[resultadoGoogle] ?? RESULTADO_GOOGLE.error);
-    setParametros({}, { replace: true });
-  }, [resultadoGoogle, setParametros]);
-
-  const conectarGoogle = async () => {
-    setAvisoGoogle(null);
-    setOcupadoGoogle(true);
-    try {
-      const { url } = await api('/google/calendar/autorizacion', { method: 'POST' });
-      redirigir(url); // el navegador sale a la página de Google y vuelve a /calendario?google=...
-    } catch (e) {
-      setAvisoGoogle({ tipo: 'warning', texto: e instanceof ApiError ? e.message : 'No se pudo iniciar la conexión con Google.' });
-      setOcupadoGoogle(false);
-    }
-  };
-
-  const desconectarGoogle = async () => {
-    setAvisoGoogle(null);
-    setOcupadoGoogle(true);
-    try {
-      setGoogle(await api('/google/calendar/conexion', { method: 'DELETE' }));
-      setAvisoGoogle({ tipo: 'success', texto: 'Cuenta de Google desconectada. Los eventos que ya estaban en tu Google Calendar no se borran.' });
-    } catch (e) {
-      setAvisoGoogle({ tipo: 'warning', texto: e instanceof ApiError ? e.message : 'No se pudo desconectar la cuenta.' });
-    } finally {
-      setOcupadoGoogle(false);
-    }
-  };
 
   const dias = useMemo(() => diasDeLaGrilla(mes), [mes]);
 
@@ -143,6 +101,67 @@ function Calendario() {
         // sin esta lista solo se pierde el botón de agendar; el calendario se sigue viendo
       });
   }, [api, esEvaluador]);
+
+  // Sincronización con Google Calendar (solo con la cuenta conectada), al abrir el calendario y cada vez
+  // que se vuelve a esta pestaña (por ejemplo, después de editar en Google Calendar):
+  // - copia a Google las entrevistas que aún no están allá;
+  // - cancela las que se borraron en Google y reprograma las que se movieron.
+  const ultimaSincronizacion = useRef(0);
+  const sincronizarConGoogle = useCallback(() => {
+    if (Date.now() - ultimaSincronizacion.current < ESPERA_SINCRONIZACION_MS) return;
+    ultimaSincronizacion.current = Date.now();
+    api('/google/calendar/sincronizacion', { method: 'POST' })
+      .then((resultado) => {
+        if (!resultado) return;
+        const { copiadas = 0, canceladas = 0, reprogramadas = 0 } = resultado;
+        if (copiadas + canceladas + reprogramadas > 0) {
+          cargarEntrevistas();
+          cargarAgendables();
+        }
+        const cambios = [];
+        if (canceladas > 0) cambios.push(`${canceladas} ${canceladas === 1 ? 'entrevista cancelada' : 'entrevistas canceladas'}`);
+        if (reprogramadas > 0) cambios.push(`${reprogramadas} ${reprogramadas === 1 ? 'entrevista reprogramada' : 'entrevistas reprogramadas'}`);
+        if (cambios.length > 0) {
+          setAviso({ tipo: 'info', texto: `Se aplicaron cambios hechos en Google Calendar: ${cambios.join(' y ')}. Quedaron en el historial de cada solicitud.` });
+        }
+      })
+      .catch(() => {
+        // si falla, se reintentará la próxima vez
+      });
+  }, [api, cargarEntrevistas, cargarAgendables]);
+
+  useEffect(() => {
+    if (!google?.conectado) return undefined;
+    sincronizarConGoogle();
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') sincronizarConGoogle();
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => document.removeEventListener('visibilitychange', alVolver);
+  }, [google, sincronizarConGoogle]);
+
+  // Feriados de Chile desde Google Calendar (fecha 'AAAA-MM-DD' -> nombre), para el mes visible
+  const [feriados, setFeriados] = useState({});
+  useEffect(() => {
+    if (!google?.conectado) return undefined;
+    let cancelado = false;
+    const grilla = diasDeLaGrilla(mes);
+    const hasta = new Date(grilla[grilla.length - 1]);
+    hasta.setDate(hasta.getDate() + 1);
+    api(`/google/calendar/feriados?desde=${grilla[0].toISOString()}&hasta=${hasta.toISOString()}`)
+      .then((lista) => {
+        if (cancelado) return;
+        const mapa = {};
+        for (const { fecha, nombre } of lista ?? []) mapa[fecha] = mapa[fecha] ? `${mapa[fecha]} / ${nombre}` : nombre;
+        setFeriados(mapa);
+      })
+      .catch(() => {
+        // sin feriados el calendario funciona igual
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [api, google, mes]);
 
   useEffect(() => {
     cargarEntrevistas();
@@ -198,21 +217,6 @@ function Calendario() {
     }
   };
 
-  // Reintenta copiar a Google Calendar una entrevista agendada que no quedó sincronizada
-  const enviarAGoogle = async (entrevista) => {
-    setAviso(null);
-    setOcupadoGoogle(true);
-    try {
-      await api(`/solicitudes/${entrevista.solicitudId}/entrevistas/${entrevista.id}/google`, { method: 'POST' });
-      setAviso({ tipo: 'success', texto: 'Entrevista enviada a Google Calendar.' });
-      await cargarEntrevistas();
-    } catch (e) {
-      setAviso({ tipo: 'warning', texto: e instanceof ApiError ? e.message : 'No se pudo enviar a Google Calendar.' });
-    } finally {
-      setOcupadoGoogle(false);
-    }
-  };
-
   const hoy = claveDia(new Date());
   const entrevistasDelDia = porDia[seleccionado] ?? [];
   const fechaSeleccionada = new Date(`${seleccionado}T00:00:00`);
@@ -232,33 +236,18 @@ function Calendario() {
 
       {error && <div className="alert alert-danger py-2" role="alert">{error}</div>}
 
-      {avisoGoogle && <div className={`alert alert-${avisoGoogle.tipo} py-2`} role="alert">{avisoGoogle.texto}</div>}
       {google?.habilitado && (
         <div className="calendario-google">
           <i className="bi bi-google" aria-hidden="true"></i>
           {google.conectado ? (
-            <>
-              <span>
-                Google Calendar conectado{google.googleEmail && <> como <strong>{google.googleEmail}</strong></>}.
-                Las entrevistas que agendes se copian a ese calendario.
-              </span>
-              <button type="button" className="btn btn-sm btn-outline-secondary ms-auto" disabled={ocupadoGoogle} onClick={desconectarGoogle}>
-                Desconectar
-              </button>
-            </>
+            <span>
+              Google Calendar conectado{google.googleEmail && <> como <strong>{google.googleEmail}</strong></>}.
+              Tus entrevistas se crean con enlace de Google Meet y se envían las invitaciones.
+            </span>
           ) : (
-            <>
-              <span>Conecta tu cuenta de Google para que tus entrevistas aparezcan también en tu Google Calendar.</span>
-              <button
-                type="button"
-                className="btn btn-sm ms-auto"
-                style={{ backgroundColor: '#445664', color: '#FFFFFF' }}
-                disabled={ocupadoGoogle}
-                onClick={conectarGoogle}
-              >
-                Conectar Google Calendar
-              </button>
-            </>
+            <span>
+              Google Calendar no está conectado. Se te pedirá autorizarlo la próxima vez que inicies sesión.
+            </span>
           )}
         </div>
       )}
@@ -286,8 +275,10 @@ function Calendario() {
             {dias.map((dia) => {
               const clave = claveDia(dia);
               const eventos = porDia[clave] ?? [];
+              const feriado = google?.conectado ? feriados[clave] : undefined;
               const clases = [
                 'calendario-dia',
+                feriado ? 'feriado' : '',
                 dia.getMonth() !== mes.getMonth() ? 'otro-mes' : '',
                 clave === hoy ? 'hoy' : '',
                 clave === seleccionado ? 'seleccionado' : '',
@@ -297,11 +288,12 @@ function Calendario() {
                   type="button"
                   key={clave}
                   className={clases}
-                  aria-label={`${dia.toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}, ${eventos.length} entrevistas`}
+                  aria-label={`${dia.toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}, ${eventos.length} entrevistas${feriado ? `, feriado: ${feriado}` : ''}`}
                   aria-pressed={clave === seleccionado}
                   onClick={() => seleccionarDia(dia)}
                 >
                   <span className="calendario-numero">{dia.getDate()}</span>
+                  {feriado && <span className="calendario-feriado" title={feriado}>{feriado}</span>}
                   {eventos.slice(0, MAX_EVENTOS_POR_DIA).map((e) => (
                     <span
                       key={e.id}
@@ -326,6 +318,9 @@ function Calendario() {
         <div className="col-lg-4">
           <div className="calendario-panel">
             <h3 className="calendario-panel-titulo">{tituloDia}</h3>
+            {google?.conectado && feriados[seleccionado] && (
+              <p className="text-muted small mb-2"><i className="bi bi-flag" aria-hidden="true"></i> Feriado: {feriados[seleccionado]}</p>
+            )}
 
             {aviso && <div className={`alert alert-${aviso.tipo} py-2`} role="alert">{aviso.texto}</div>}
 
@@ -350,14 +345,16 @@ function Calendario() {
                 <div className="text-muted">
                   {ETIQUETA_MODALIDAD[e.modalidad] ?? e.modalidad}{e.ubicacion && <> · {e.ubicacion}</>}
                 </div>
+                {e.meetUrl && (
+                  <div className="small"><i className="bi bi-camera-video" aria-hidden="true"></i>{' '}
+                    <a href={e.meetUrl} target="_blank" rel="noreferrer">Unirse a Google Meet</a></div>
+                )}
                 {e.enGoogleCalendar && (
                   <div className="text-muted"><i className="bi bi-google" aria-hidden="true"></i> En Google Calendar</div>
                 )}
                 {esEvaluador && google?.conectado && !e.enGoogleCalendar && e.estado === 'AGENDADA' && (
-                  <div>
-                    <button type="button" className="btn btn-link btn-sm p-0" disabled={ocupadoGoogle} onClick={() => enviarAGoogle(e)}>
-                      Enviar a Google Calendar
-                    </button>
+                  <div className="text-muted small">
+                    Aún no está en Google Calendar. Se volverá a intentar al abrir el calendario.
                   </div>
                 )}
                 <Link to={`/solicitudes/${e.solicitudId}`}>Ver solicitud</Link>

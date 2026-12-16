@@ -29,7 +29,16 @@ public record SolicitudResponse(
         String informeNombreArchivo,
         long solicitudesDelCandidato,
         List<EntrevistaResponse> entrevistas,
-        List<HistorialResponse> historial) {
+        List<HistorialResponse> historial,
+        String carpetaCodigo,
+        boolean anotacionesDisponible,
+        String anotacionesNombreArchivo,
+        Instant anotacionesAutorizadasEn,
+        String anotacionesAutorizadasPor,
+        ResultadoGeneral resultadoGeneral,
+        String resultadoGeneralEtiqueta,
+        LocalDate plazo,
+        boolean atrasada) {
 
     public static SolicitudResponse from(Solicitud s, long solicitudesDelCandidato,
                                          List<EntrevistaResponse> entrevistas, List<HistorialResponse> historial) {
@@ -49,6 +58,15 @@ public record SolicitudResponse(
                 s.getInformeNombreArchivo(),
                 solicitudesDelCandidato,
                 entrevistas,
-                historial);
+                historial,
+                s.getCarpeta() != null ? s.getCarpeta().getCodigo() : null,
+                s.getAnotacionesDriveFileId() != null,
+                s.getAnotacionesNombreArchivo(),
+                s.getAnotacionesAutorizadasEn(),
+                s.getAnotacionesAutorizadasPor(),
+                s.getResultadoGeneral(),
+                s.getResultadoGeneral() != null ? s.getResultadoGeneral().getEtiqueta() : null,
+                Plazos.plazo(s),
+                Plazos.atrasada(s));
     }
 }

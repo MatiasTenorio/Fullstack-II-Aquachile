@@ -23,6 +23,8 @@ public interface PostulacionRepository extends JpaRepository<Postulacion, Long>,
 
     boolean existsByCandidatoId(Long candidatoId);
 
+    boolean existsByCvDriveFileId(String cvDriveFileId);
+
     long countByEstado(EstadoPostulacion estado);
 
     /** Postulacion desde la que se creo una solicitud (si la solicitud vino del portal). */

@@ -43,6 +43,7 @@ public final class ArchivoUtil {
             case "pdf" -> empiezaCon(bytes, 0x25, 0x50, 0x44, 0x46);            // %PDF
             case "docx" -> empiezaCon(bytes, 0x50, 0x4B);                        // PK (zip)
             case "doc" -> empiezaCon(bytes, 0xD0, 0xCF, 0x11, 0xE0);             // formato OLE
+            case "txt" -> esTexto(bytes);                                        // texto UTF-8, sin bytes de control raros
             default -> false;
         };
         if (!coincide) {
@@ -64,8 +65,23 @@ public final class ArchivoUtil {
             case "pdf" -> "application/pdf";
             case "doc" -> "application/msword";
             case "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            case "txt" -> "text/plain; charset=UTF-8";
             default -> "application/octet-stream";
         };
+    }
+
+    /** Un .txt valido es texto UTF-8 sin caracteres de control (salvo saltos de linea y tabulaciones). */
+    private static boolean esTexto(byte[] bytes) {
+        if (bytes.length == 0) {
+            return false;
+        }
+        try {
+            String texto = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                    .decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+            return texto.chars().noneMatch(c -> c < 0x20 && c != '\n' && c != '\r' && c != '\t');
+        } catch (java.nio.charset.CharacterCodingException e) {
+            return false;
+        }
     }
 
     private static boolean empiezaCon(byte[] bytes, int... firma) {
